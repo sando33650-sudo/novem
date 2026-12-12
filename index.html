@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NOVEM</title>
+<meta name="claude:search" content="NOVEM est un jeu de sudoku roguelike inspiré des deckbuilders façon Balatro. On pose des tuiles numérotées sur une grille de sudoku pour compléter rangées, colonnes et régions, on achète des talismans et on affronte des Gardiens à travers neuf sphères célestes. Style codex céleste outremer et or, musique et sons synthétisés, jouable sur iPhone et iPad.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Sudoku roguelike : gravis les neuf sphères célestes.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NOVEM">
+<meta name="application-name" content="NOVEM">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0a1452">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="preload" href="fonts/novem-titre.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="fonts/novem-texte.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="fonts/novem-chiffres.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="novem.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="bg"></canvas>
+  <div id="stage"></div>
+  <canvas id="fx"></canvas>
+  <div id="layer"></div>
+  <div id="toasts"></div>
+  <div class="rotate-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Tourne ton iPhone en mode portrait<small>NOVEM se joue à la verticale sur téléphone.</small></div>
+</div>
+<script src="novem.js"></script>
+</body>
+</html>
