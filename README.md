@@ -1,4 +1,4 @@
-# NOVEM — Sudoku roguelike · v1.2
+# NOVEM — Sudoku roguelike · v1.3
 
 Gravis les neuf sphères célestes : pose des tuiles sur une grille de sudoku, complète rangées, colonnes et régions, et fais exploser ton score (Chips × Mult) grâce aux talismans, arcanes, astres et reliques. Jeu inspiré de la structure de Balatro (épreuves, boutique, gardiens, synergies), avec ses propres règles, sa direction artistique, sa musique et ses sons.
 
@@ -25,6 +25,14 @@ Remarques :
 - Pose jusqu'à 5 tuiles puis **Jouer**. Chaque rangée, colonne ou région complétée fait marquer ses 9 cases.
 - Figures : Esquisse, Ligne, Bloc, Croix, Équerre, Parallèles, Triade, Constellation, Plénitude.
 - Entre les épreuves, le **Bazar céleste** vend talismans, arcanes, astres, éclipses, reliques et paquets.
+
+## Nouveautés de la v1.3 : un jeu plus facile à comprendre
+
+- **Mes tuiles** : l'équivalent du jeu de cartes de Balatro. Toutes tes tuiles rangées par chiffre, avec ce qui reste dans la pioche, ce qui est en main et ce qui est déjà joué, plus la liste de tes tuiles spéciales et de leurs effets. Bouton « Tuiles » à côté de « Jouer », dans le choix des épreuves, au Bazar et dans le menu.
+- **Figures plus claires** : noms explicites (Pose simple, Ligne, Carré, Croix, Ligne et carré, Double, Triple, Quadruple, Plénitude), pictogramme de chaque figure, guide « Les figures » accessible en touchant le nom de la figure en cours.
+- **Aperçu en direct** : pendant que tu poses tes tuiles, les cases que ton coup va compléter s'allument en doré.
+- **Leçons interactives** (facultatives, 2 minutes) : Ligne, Carré, Croix, Triple et Plénitude sur une vraie grille. Proposées une fois au lancement de la première partie, puis disponibles dans « Comment jouer ». Elles ne touchent pas à la partie en cours.
+- Vocabulaire unifié : on parle de **carrés** 3×3 partout (plus de « région »).
 
 ## Nouveautés de la v1.2 : direction artistique « codex enluminé »
 
@@ -82,7 +90,7 @@ Améliorations de tuiles (Gravée, Ardente, Cristal, Fer, Or, Fortune, Caméléo
 - `sw.js` : service worker (jeu hors ligne). `manifest.webmanifest` : nom, icônes, mode plein écran.
 - `icons/` : icône d'écran d'accueil (180 px) et icônes 192/512 px. `fonts/` : polices et licences.
 
-Archive des sources (`novem-sources-v1.2.zip`) : `src/` (code découpé par module), `tools/build.py` (assemblage et icônes), `test/` (bot de simulation pour l'équilibrage, tests navigateur). Reconstruire : `python3 tools/build.py`.
+Archive des sources (`novem-sources-v1.3.zip`) : `src/` (code découpé par module), `tools/build.py` (assemblage et icônes), `test/` (bot de simulation pour l'équilibrage, tests navigateur). Reconstruire : `python3 tools/build.py`.
 
 ## Crédits
 
