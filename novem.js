@@ -1,4 +1,4 @@
-/* NOVEM v1.3.0 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.3.1 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.3.0';
+N.VERSION = '1.3.1';
 
 (function () {
   function xmur3(str) {
@@ -2730,7 +2730,7 @@ void main(){
 
 /* NOVEM — persistance : profil (progression, réglages, collection) et partie en cours */
 (function () {
-  const K_RUN = 'novem.run.v1', K_PROF = 'novem.profile.v1';
+  const K_RUN = 'novem.run.v1', K_PROF = 'novem.profile.v1', K_BAK = 'novem.backup.v1';
   const ls = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
@@ -2820,6 +2820,62 @@ void main(){
     },
     clearRun() { ls.del(K_RUN); },
     hasRun() { return !!N.Store.loadRun(); },
+
+    // ───── Transfert de progression : un code texte à copier d'un appareil (ou d'une adresse) à l'autre
+    snapshot() {
+      let run = null;
+      try { run = JSON.parse(ls.get(K_RUN) || 'null'); } catch (e) {}
+      return { app: 'NOVEM', v: 1, at: Date.now(), version: N.VERSION, profile: P.data, run };
+    },
+    async encode(data) {
+      const bytes = new TextEncoder().encode(JSON.stringify(data));
+      let out = bytes, tag = 'NOVEM0.';
+      if (typeof CompressionStream === 'function') {
+        try {
+          const st = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+          out = new Uint8Array(await new Response(st).arrayBuffer());
+          tag = 'NOVEM1.';
+        } catch (e) { out = bytes; tag = 'NOVEM0.'; }
+      }
+      let bin = '';
+      for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
+      return tag + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    },
+    async decode(code) {
+      const m = String(code || '').replace(/\s+/g, '').match(/^NOVEM([01])\.([A-Za-z0-9_-]+)$/);
+      if (!m) throw new Error('code');
+      const b64 = m[2].replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+      let bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      if (m[1] === '1') {
+        if (typeof DecompressionStream !== 'function') throw new Error('navigateur');
+        const st = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        bytes = new Uint8Array(await new Response(st).arrayBuffer());
+      }
+      const d = JSON.parse(new TextDecoder().decode(bytes));
+      if (!d || d.app !== 'NOVEM' || d.v !== 1 || !d.profile || typeof d.profile !== 'object') throw new Error('contenu');
+      if (d.run && (d.run.v !== 1 || !d.run.tiles || !d.run.blinds)) d.run = null;
+      return d;
+    },
+    // Remplace la progression locale ; l'ancienne est gardée de côté et peut être restaurée
+    importData(d) {
+      ls.set(K_BAK, JSON.stringify(N.Store.snapshot()));
+      ls.set(K_PROF, JSON.stringify(d.profile));
+      if (d.run) ls.set(K_RUN, JSON.stringify(d.run)); else ls.del(K_RUN);
+      P.load();
+    },
+    hasBackup() { return !!ls.get(K_BAK); },
+    restoreBackup() {
+      let d = null;
+      try { d = JSON.parse(ls.get(K_BAK) || 'null'); } catch (e) {}
+      if (!d || !d.profile) return false;
+      ls.set(K_PROF, JSON.stringify(d.profile));
+      if (d.run) ls.set(K_RUN, JSON.stringify(d.run)); else ls.del(K_RUN);
+      ls.del(K_BAK);
+      P.load();
+      return true;
+    },
   };
 })();
 
@@ -5258,9 +5314,56 @@ void main(){
     tog('autoNotes', 'Candidats automatiques', 'Affiche les chiffres possibles dans chaque case vide.');
     tog('haptics', 'Vibrations', 'Retour tactile (iPhone avec iOS 18 ou plus).');
     tog('playback', 'Son même en mode silencieux', 'iPhone : ignore le bouton silencieux.');
+    // Sauvegarde : transférer sa progression d'un appareil ou d'une adresse à l'autre
+    body.append(h('div.lbl', { text: 'Ma progression', style: { marginTop: '16px' } }),
+      h('p.optnote', { html: U.rich('Elle est gardée sur cet appareil et <k>conservée à chaque mise à jour</k>. Pour la retrouver ailleurs (autre iPhone, iPad, ordinateur, application installée), copie ton code ici puis importe-le là-bas.') }),
+      h('div.savebtns', null, [
+        h('button.btn.ghost.small', { text: 'Copier mon code', on: { click: () => { U.closeModal(true); U.openExport(); } } }),
+        h('button.btn.ghost.small', { text: 'Importer un code', on: { click: () => { U.closeModal(true); U.openImport(); } } }),
+      ]));
+    if (N.Store.hasBackup()) body.append(h('button.btn.ghost.small.wide', { text: 'Annuler la dernière importation', style: { marginTop: '8px' }, on: { click: () => U.confirm('Annuler l’importation ?', 'Ta progression d’avant la dernière importation sera remise en place.', 'Restaurer', () => { if (N.Store.restoreBackup()) { U.applySettings(); U.showTitle(); U.toast('Progression précédente restaurée.', 'good'); } }) } }));
     body.append(h('div', { style: { marginTop: '18px' } }, h('button.btn.red.small.wide', { text: 'Réinitialiser la progression', on: { click: () => U.confirm('Tout effacer ?', 'Progression, collection, statistiques et partie en cours seront supprimées définitivement.', 'Effacer', () => { N.Profile.reset(); U.applySettings(); U.showTitle(); U.toast('Progression réinitialisée.'); }) } })));
-    body.append(h('p.tx-i', { text: 'NOVEM v' + N.VERSION + ' — sauvegarde locale sur cet appareil.', style: { fontSize: '12px', textAlign: 'center', marginTop: '14px' } }));
+    body.append(h('p.tx-i', { text: 'NOVEM v' + N.VERSION + ' — sauvegarde sur cet appareil, conservée à chaque mise à jour.', style: { fontSize: '12px', textAlign: 'center', marginTop: '14px' } }));
     U.modal('Options', body);
+  };
+
+  // ───── Transfert de progression
+  U.openExport = async function () {
+    let code = '';
+    try { code = await N.Store.encode(N.Store.snapshot()); } catch (e) { U.toast('Impossible de préparer le code sur ce navigateur.', 'bad'); return; }
+    const ta = h('textarea.codebox', { readonly: true, rows: 5, spellcheck: false });
+    ta.value = code;
+    const msg = h('p.optnote', { text: 'Ce code contient ta progression, ta collection, tes réglages et ta partie en cours. Garde-le pour toi.' });
+    const copy = h('button.btn.gold', { text: 'Copier le code', style: { flex: 1 }, on: { click: async () => {
+      try { await navigator.clipboard.writeText(code); U.toast('Code copié. Colle-le dans Options → Importer un code, de l’autre côté.', 'good'); }
+      catch (e) { ta.focus(); ta.select(); U.toast('Copie automatique refusée : le code est sélectionné, copie-le à la main.'); }
+    } } });
+    const row = h('div.menu', { style: { width: '100%', flexDirection: 'row', marginTop: '10px' } }, [copy]);
+    if (navigator.share && window.top === window.self) row.prepend(h('button.btn.ghost', { text: 'Envoyer…', style: { flex: 1 }, on: { click: () => navigator.share({ title: 'Ma sauvegarde NOVEM', text: code }).catch(() => {}) } }));
+    U.modal('Copier ma progression', h('div.mb', null, [msg, ta, row]));
+    ta.addEventListener('focus', () => ta.select());
+  };
+  U.openImport = function () {
+    const ta = h('textarea.codebox', { rows: 5, spellcheck: false, placeholder: 'Colle ici ton code NOVEM…' });
+    const go = h('button.btn.gold', { text: 'Importer', style: { flex: 1 }, on: { click: async () => {
+      let d;
+      try { d = await N.Store.decode(ta.value); } catch (e) {
+        U.toast(e.message === 'navigateur' ? 'Ce navigateur ne sait pas lire ce code : mets-le à jour.' : 'Code invalide : vérifie qu’il est complet.', 'bad');
+        return;
+      }
+      const st = d.profile.stats || {};
+      const when = new Date(d.at || Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      const what = 'Code du ' + when + ' : ' + (st.runs || 0) + ' partie' + ((st.runs || 0) > 1 ? 's' : '') + ', ' + (st.wins || 0) + ' victoire' + ((st.wins || 0) > 1 ? 's' : '') + ', meilleure sphère ' + (st.bestAnte || 1) + (d.run ? ', avec une partie en cours (sphère ' + d.run.ante + ').' : ', sans partie en cours.');
+      U.closeModal(true);
+      U.confirm('Remplacer ta progression ?', what + ' Ta progression actuelle sera remplacée ; tu pourras annuler depuis les Options.', 'Importer', () => {
+        N.Store.importData(d);
+        U.applySettings();
+        U.showTitle();
+        U.toast('Progression importée.', 'good');
+      });
+    } } });
+    U.modal('Importer une progression', h('div.mb', null, [h('p.optnote', { text: 'Colle le code copié sur ton autre appareil (ou à ton autre adresse de jeu).' }), ta, h('div.menu', { style: { width: '100%', flexDirection: 'row', marginTop: '10px' } }, [h('button.btn.ghost', { text: 'Annuler', style: { flex: 1 }, on: { click: () => U.closeModal() } }), go])]));
+    setTimeout(() => ta.focus(), 300);
   };
 
   // ───── Cabinet des curiosités (collection)
@@ -5417,11 +5520,25 @@ void main(){
         const w = reg.installing;
         if (!w) return;
         w.addEventListener('statechange', () => {
-          if (w.state === 'installed' && navigator.serviceWorker.controller) U.toast('Mise à jour installée : elle sera active au prochain lancement.');
+          if (w.state === 'installed' && navigator.serviceWorker.controller) U.showUpdateBar();
         });
       });
     }).catch(() => {});
   }
+
+  // Nouvelle version téléchargée : un bouton la lance tout de suite, sans réinstaller l'application (la progression reste)
+  U.showUpdateBar = function () {
+    if (document.querySelector('.updbar')) return;
+    const bar = U.h('div.updbar', null, [
+      U.h('span', { html: '<b>Nouvelle version de NOVEM prête.</b> Ta progression est conservée.' }),
+      U.h('button.btn.gold.small', { text: 'Mettre à jour', on: { click: () => { try { U.save(); N.Profile.save(true); } catch (e) {} location.reload(); } } }),
+      U.h('button.icon-btn', { 'aria-label': 'Plus tard', html: N.icon('close'), on: { click: () => bar.remove() } }),
+    ]);
+    document.getElementById('app').append(bar);
+  };
+
+  // Demande au navigateur de ne pas effacer la sauvegarde pour faire de la place
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 
   U.showTitle();
 })();

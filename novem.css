@@ -697,3 +697,14 @@ b, strong { font-weight: 700; }
   .figbar .figname small { margin-left: 4px; }
   .figbar { min-height: 42px; }
 }
+
+/* v1.3.1 : sauvegarde transférable, mise à jour sans réinstaller */
+.optnote { margin: 4px 2px 8px; font-size: 13.5px; line-height: 1.45; color: var(--mute); }
+.savebtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.savebtns .btn { flex: 1 1 170px; }
+.codebox { width: 100%; resize: none; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--rim); outline: 1px solid var(--rim2); outline-offset: -5px; background: rgba(2, 4, 24, .55); color: var(--gold3); font: 600 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; -webkit-user-select: text; user-select: text; }
+.codebox:focus { border-color: var(--gold); }
+.updbar { position: fixed; left: 50%; bottom: calc(var(--sb) + 14px); transform: translateX(-50%); z-index: 85; display: flex; align-items: center; gap: 10px; width: min(94vw, 520px); padding: 10px 10px 10px 14px; border-radius: 14px; background: linear-gradient(180deg, rgba(20,30,110,.98), rgba(5,9,40,.98)); border: 1px solid var(--gold); outline: 1px solid var(--rim2); outline-offset: -5px; box-shadow: 0 12px 30px rgba(0,0,0,.5); font-size: 14px; line-height: 1.35; animation: toastIn .3s both; }
+.updbar span { flex: 1; }
+.updbar b { color: var(--gold3); }
+.updbar .icon-btn { width: 36px; height: 36px; flex: none; }
