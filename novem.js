@@ -1,4 +1,4 @@
-/* NOVEM v1.3.1 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.4.0 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.3.1';
+N.VERSION = '1.4.0';
 
 (function () {
   function xmur3(str) {
@@ -338,8 +338,38 @@ N.VERSION = '1.3.1';
   };
 
   // Génération : symétrie centrale d'abord, puis complément libre
+  // v1.4 : grille « accordée » au sac. w[d] (d = 1..9) = poids de chaque chiffre : plus il est grand,
+  // plus les cases de ce chiffre ont de chances d'être vidées. Sans poids (ou poids égaux), génération classique symétrique.
+  function weighted(rng, target, level, w) {
+    let best = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const sol = S.solution(rng);
+      const puz = Int8Array.from(sol);
+      let filled = 81;
+      // tirage pondéré sans remise (horloges exponentielles) : les chiffres lourds passent en premier
+      const order = [];
+      for (let i = 0; i < 81; i++) order.push({ i, k: -Math.log(1 - rng.next() * 0.999999) / Math.max(0.05, w[sol[i]] || 1) });
+      order.sort((a, b) => a.k - b.k);
+      for (const { i } of order) {
+        if (filled <= target) break;
+        const v = puz[i];
+        puz[i] = 0;
+        if (S.count(puz, 2) !== 1 || !S.logic(puz, level)) puz[i] = v;
+        else filled--;
+      }
+      if (!best || filled < best.filled) best = { puz: Array.from(puz), sol: Array.from(sol), filled };
+      if (filled <= target + 1) break;
+    }
+    return best;
+  }
   S.puzzle = function (rng, opts) {
     const target = opts.givens || 36, level = opts.level || 1;
+    const w = opts.w;
+    if (w) {
+      let lo = Infinity, hi = 0;
+      for (let d = 1; d <= 9; d++) { lo = Math.min(lo, w[d] || 0); hi = Math.max(hi, w[d] || 0); }
+      if (hi > 0 && hi / Math.max(0.05, lo) > 1.3) return weighted(rng, target, level, w);
+    }
     let best = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const sol = S.solution(rng);
@@ -385,13 +415,19 @@ N.VERSION = '1.3.1';
     { k: 'esq', n: 'Pose simple', c: 5, m: 1, lc: 10, lm: 1, d: 'Tu poses des tuiles sans rien compléter.', astre: 'luna' },
     { k: 'lig', n: 'Ligne', c: 20, m: 2, lc: 15, lm: 1, d: 'Complète 1 rangée ou 1 colonne.', astre: 'mercurius' },
     { k: 'blo', n: 'Carré', c: 25, m: 2, lc: 15, lm: 1, d: 'Complète 1 carré 3×3.', astre: 'venus' },
+    { k: 'tio', n: 'Trio', c: 30, m: 3, lc: 15, lm: 2, d: 'Pose 3 tuiles du même chiffre dans la même main.', astre: 'vesta', acc: 3 },
     { k: 'cro', n: 'Croix', c: 40, m: 3, lc: 20, lm: 2, d: 'Complète 1 rangée et 1 colonne en même temps.', astre: 'sol' },
     { k: 'equ', n: 'Ligne et carré', c: 45, m: 3, lc: 20, lm: 2, d: 'Complète 1 ligne (rangée ou colonne) et 1 carré en même temps.', astre: 'mars' },
     { k: 'par', n: 'Double', c: 50, m: 4, lc: 25, lm: 2, d: 'Complète 2 rangées, 2 colonnes ou 2 carrés en même temps.', astre: 'iuppiter' },
+    { k: 'qua', n: 'Quatuor', c: 60, m: 5, lc: 25, lm: 3, d: 'Pose 4 tuiles du même chiffre dans la même main.', astre: 'pallas', acc: 4 },
     { k: 'tri', n: 'Triple', c: 70, m: 5, lc: 30, lm: 3, d: 'Complète 3 lignes ou carrés en même temps.', astre: 'saturnus' },
     { k: 'con', n: 'Quadruple', c: 100, m: 8, lc: 40, lm: 4, d: 'Complète 4 lignes ou carrés en même temps, ou plus.', astre: 'firmamentum' },
+    { k: 'qui', n: 'Quintette', c: 120, m: 9, lc: 40, lm: 4, d: 'Pose 5 tuiles du même chiffre (ou plus) dans la même main.', astre: 'ceres', acc: 5 },
     { k: 'ple', n: 'Plénitude', c: 150, m: 12, lc: 50, lm: 5, d: 'Remplis les dernières cases de la grille : elle est complète.', astre: 'primum' },
   ];
+  // Accords : 3, 4, 5 tuiles (ou plus) du même chiffre posées dans une même main
+  N.ACC_FIG = (n) => (n >= 5 ? 'qui' : n === 4 ? 'qua' : n === 3 ? 'tio' : null);
+  N.figLabel = (fk, accD) => N.FIG_BY[fk].n + (accD && N.FIG_BY[fk].acc ? ' de ' + accD : '');
   N.FIG_BY = by(N.FIGS);
   N.classify = function (k, full) {
     if (full) return 'ple';
@@ -416,7 +452,11 @@ N.VERSION = '1.3.1';
     or: { n: 'Or', d: '<g>+$3</g> si elle est en main à la fin de l’épreuve.' },
     for: { n: 'Fortune', d: '1 chance sur 5 : <m>+20 Mult</m>. 1 chance sur 15 : <g>+$20</g>.' },
     cam: { n: 'Caméléon', d: 'Se pose sur n’importe quelle case libre et prend le bon chiffre.' },
+    mir: { n: 'Miroir', d: 'Compte pour <k>deux tuiles</k> dans un Trio, un Quatuor ou un Quintette.' },
+    amb: { n: 'Ambre', d: (t) => '<c>+' + (10 + ((t && t.amb) || 0)) + ' Chips</c> quand elle marque, puis <c>+5</c> de plus à chaque fois (pour toujours).' },
+    bou: { n: 'Bouture', d: 'Quand elle marque : 1 chance sur 4 d’ajouter à ton sac une copie simple de son chiffre.' },
   };
+  N.enhDesc = (id, t) => { const e = N.ENH[id]; return !e ? '' : typeof e.d === 'function' ? e.d(t) : e.d; };
   N.SEALS = {
     rouge: { n: 'Sceau rouge', d: 'Se déclenche une fois de plus.' },
     or: { n: 'Sceau d’or', d: '<g>+$3</g> quand elle est posée.' },
@@ -524,7 +564,7 @@ N.VERSION = '1.3.1';
     { id: 'cloitre', n: 'Le Cloître', d: 'Les tuiles d’une même main doivent être dans le même carré.', min: 2, col: '#8a6d4b', icon: 'cloister' },
     { id: 'aligne', n: 'L’Alignement', d: 'Les tuiles d’une même main doivent partager une rangée ou une colonne.', min: 3, col: '#a07c3a', icon: 'align' },
     { id: 'horloge', n: 'L’Horloge', d: '40 secondes par main.', min: 3, col: '#b0763a', icon: 'clock' },
-    { id: 'tyran', n: 'Le Tyran', d: 'Les Esquisses ne marquent rien.', min: 3, col: '#8c2f39', icon: 'crown' },
+    { id: 'tyran', n: 'Le Tyran', d: 'La Pose simple ne marque rien.', min: 3, col: '#8c2f39', icon: 'crown' },
     { id: 'sangsue', n: 'La Sangsue', d: 'Un talisman au hasard est désactivé.', min: 2, col: '#5a7a3a', icon: 'leech' },
     // Gardiens ultimes (9ᵉ Sphère)
     { id: 'mobile', n: 'Le Premier Mobile', d: 'La grille pivote d’un quart de tour après chaque main.', fin: true, col: '#e0a83e', icon: 'spiral' },
@@ -612,9 +652,14 @@ N.VERSION = '1.3.1';
     { id: 'soleil', n: 'Le Soleil', num: 19, icon: 'sun', d: '<k>+1 main</k> pour cette épreuve.', blind: true, use: (run) => { run.B.plays++; } },
     { id: 'jugement', n: 'Le Jugement', num: 20, icon: 'trumpet', d: 'Crée un talisman aléatoire (si place).', can: (run) => E().talRoom(run) > 0, use: (run, t, ev) => E().createRandomTal(run, ev) },
     { id: 'monde', n: 'Le Monde', num: 21, icon: 'globe', d: 'Ajoute à ton coffret <k>2 tuiles améliorées</k> aléatoires.', use: (run, t, ev) => { for (let k = 0; k < 2; k++) E().addTile(run, E().randomTile(run, { enh: 1 }), ev); } },
+    // Arcanes mineurs (v1.4) : les quatre As
+    { id: 'as_coupes', n: 'As de Coupes', mark: 'As', icon: 'chalice', d: 'Transforme jusqu’à 2 tuiles en <k>Miroirs</k> : elles comptent double dans un Trio, un Quatuor ou un Quintette.', sel: [1, 2], use: enh('mir') },
+    { id: 'as_deniers', n: 'As de Deniers', mark: 'As', icon: 'pentacle', d: 'Transforme jusqu’à 2 tuiles en tuiles d’<k>Ambre</k> : leurs Chips grandissent à chaque fois qu’elles marquent.', sel: [1, 2], use: enh('amb') },
+    { id: 'as_batons', n: 'As de Bâtons', mark: 'As', icon: 'sprout', d: 'Transforme 1 tuile en <k>Bouture</k> : elle peut se copier dans ton sac quand elle marque.', sel: [1, 1], use: enh('bou') },
+    { id: 'as_epees', n: 'As d’Épées', mark: 'As', icon: 'sword', d: 'Choisis 1 tuile : <k>3 tuiles</k> au hasard de ton sac prennent son chiffre.', sel: [1, 1], use: (run, t, ev) => E().converge(run, t[0], 3, ev) },
   ];
 
-  const AST_NAMES = { luna: 'Luna', mercurius: 'Mercurius', venus: 'Venus', sol: 'Sol', mars: 'Mars', iuppiter: 'Iuppiter', saturnus: 'Saturnus', firmamentum: 'Firmamentum', primum: 'Primum Mobile' };
+  const AST_NAMES = { vesta: 'Vesta', pallas: 'Pallas', ceres: 'Cérès', luna: 'Luna', mercurius: 'Mercurius', venus: 'Venus', sol: 'Sol', mars: 'Mars', iuppiter: 'Iuppiter', saturnus: 'Saturnus', firmamentum: 'Firmamentum', primum: 'Primum Mobile' };
   N.AST = N.FIGS.map((f) => ({
     id: f.astre, n: AST_NAMES[f.astre], fk: f.k, icon: 'planet-' + f.astre,
     d: `<k>+1 niveau</k> pour <k>${f.n}</k> : <c>+${f.lc} Chips</c> et <m>+${f.lm} Mult</m>.`,
@@ -835,7 +880,7 @@ N.VERSION = '1.3.1';
   N.TALK_EXPR = { intro: 'neutre', back: 'colere', start: 'moqueur', boss: 'colere', big: 'surpris', low: 'rire', err: 'rire', plen: 'surpris', last: 'moqueur', won: 'colere', defeat: 'triste', lost: 'rire', skip: 'pensif' };
 })();
 
-/* NOVEM — Talismans (75) : effets passifs achetés en boutique */
+/* NOVEM — Talismans (105) : effets passifs achetés en boutique */
 (function () {
   const L = [];
   // id, nom, rareté (1-4), coût, icône, description, crochets
@@ -850,8 +895,8 @@ N.VERSION = '1.3.1';
   tal('arpenteur', 'Arpenteur', 1, 4, 'compass', '<c>+60 Chips</c> si la main complète une rangée ou une colonne.', { main: (c) => { if (c.counts.r + c.counts.c) c.chips(60); } });
   tal('tailleur', 'Tailleur de pierre', 1, 4, 'hammer', '<c>+70 Chips</c> si la main complète un carré.', { main: (c) => { if (c.counts.b) c.chips(70); } });
   tal('croise', 'Croisé', 1, 5, 'cross', '<m>+12 Mult</m> si la main complète une rangée et une colonne.', { main: (c) => { if (c.counts.r && c.counts.c) c.mult(12); } });
-  tal('carnet', 'Carnet de croquis', 1, 4, 'feather', 'Les <k>Esquisses</k> gagnent <m>+15 Mult</m>.', { main: (c) => { if (c.fk === 'esq') c.mult(15); } });
-  tal('jumeaux', 'Jumeaux', 1, 4, 'twins', '<m>+8 Mult</m> si deux tuiles posées portent le même chiffre.', { main: (c) => { if (c.maxSame >= 2) c.mult(8); } });
+  tal('carnet', 'Carnet de croquis', 1, 4, 'feather', 'Les <k>Poses simples</k> gagnent <m>+15 Mult</m>.', { main: (c) => { if (c.fk === 'esq') c.mult(15); } });
+  tal('jumeaux', 'Jumeaux', 1, 4, 'twins', '<m>+8 Mult</m> si deux tuiles posées portent le même chiffre.', { main: (c) => { if (c.accN >= 2) c.mult(8); } });
   tal('escalier', 'Escalier', 1, 4, 'stairs', '<m>+10 Mult</m> si les tuiles posées contiennent 3 chiffres consécutifs.', { main: (c) => { if (c.seq >= 3) c.mult(10); } });
   tal('impairs', 'Les Impairs', 1, 4, 'odd', 'Chaque chiffre impair qui marque : <c>+4 Chips</c>.', { tile: (c, s, i) => { if (i.d % 2) c.chips(4); } });
   tal('pairs', 'Les Pairs', 1, 5, 'even', 'Chaque chiffre pair qui marque : <m>+1 Mult</m>.', { tile: (c, s, i) => { if (i.d % 2 === 0) c.mult(1); } });
@@ -874,7 +919,7 @@ N.VERSION = '1.3.1';
   tal('cartographe', 'Cartographe', 1, 5, 'map', '<g>+$1</g> par carré complété.', { unit: (c, s, u) => { if (u >= 18) c.money(1); } });
 
   // ───────── Peu communs
-  tal('trio', 'Trio', 2, 6, 'trio', '<m>+14 Mult</m> si trois tuiles posées portent le même chiffre.', { main: (c) => { if (c.maxSame >= 3) c.mult(14); } });
+  tal('trio', 'Trio', 2, 6, 'trio', '<m>+14 Mult</m> si la main contient un <k>Trio</k> (3 tuiles du même chiffre) ou mieux.', { main: (c) => { if (c.accN >= 3) c.mult(14); } });
   tal('premiers', 'Nombres premiers', 2, 6, 'prime', 'Chaque 2, 3, 5 ou 7 qui marque : <m>+2 Mult</m>.', { tile: (c, s, i) => { if (i.d === 2 || i.d === 3 || i.d === 5 || i.d === 7) c.mult(2); } });
   tal('carres', 'Carrés parfaits', 2, 6, 'square2', 'Chaque 1, 4 ou 9 qui marque : <c>+15 Chips</c>.', { tile: (c, s, i) => { if (i.d === 1 || i.d === 4 || i.d === 9) c.chips(15); } });
   tal('septieme', 'Septième ciel', 2, 7, 'digit:7', 'Chaque 7 posé qui marque : <x>×1,5 Mult</x>.', { tile: (c, s, i) => { if (i.placed && i.d === 7) c.xmult(1.5); } });
@@ -900,7 +945,7 @@ N.VERSION = '1.3.1';
   tal('mosaiste', 'Mosaïste', 2, 6, 'mosaic', '<m>+1 Mult</m> par tranche de 5 cases remplies.', { main: (c) => c.mult(Math.floor(c.filled / 5)) });
   tal('ponctuel', 'Ponctuel', 2, 5, 'clock', '<g>+$5</g> si l’épreuve est gagnée en 2 mains ou moins.', { cash: (run) => (run.B.playIdx <= 2 ? 5 : 0) });
   tal('thesauriseur', 'Thésauriseur', 2, 6, 'chest', '<m>+2 Mult</m> par tranche de <g>$5</g> possédée.', { main: (c) => c.mult(2 * Math.floor(Math.max(0, c.run.money) / 5)) });
-  tal('duo', 'Duo', 2, 7, 'duo', '<x>×1,5 Mult</x> si la main complète exactement 2 unités.', { main: (c) => { if (c.n === 2) c.xmult(1.5); } });
+  tal('duo', 'Diptyque', 2, 7, 'duo', '<x>×1,5 Mult</x> si la main complète exactement 2 unités.', { main: (c) => { if (c.n === 2) c.xmult(1.5); } });
   tal('crescendo', 'Crescendo', 2, 7, 'crescendo', '<x>×0,25 Mult</x> de plus par main déjà jouée dans l’épreuve (×1 à la première).', { main: (c) => { if (c.B.playIdx > 0) c.xmult(1 + 0.25 * c.B.playIdx); } });
   tal('joaillier', 'Joaillier', 2, 6, 'ring', 'Chaque tuile améliorée qui marque : <m>+3 Mult</m>.', { tile: (c, s, i) => { if (i.t && i.t.enh) c.mult(3); } });
   tal('kaleido', 'Kaléidoscope', 2, 6, 'prism', 'Chaque <k>Caméléon</k> qui marque : <x>×1,5 Mult</x>.', { tile: (c, s, i) => { if (i.t && i.t.enh === 'cam') c.xmult(1.5); } });
@@ -934,16 +979,164 @@ N.VERSION = '1.3.1';
     main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); },
   });
 
+  // ───────── v1.4 : accords (tuiles du même chiffre), chiffres, composition du sac, règles
+  const ACC = (c) => c.accN >= 3;
+  tal('choeur', 'Chœur', 1, 4, 'choir', '<c>+80 Chips</c> si la main contient un <k>Trio</k> (3 tuiles du même chiffre) ou mieux.', { main: (c) => { if (ACC(c)) c.chips(80); } });
+  tal('dyade', 'Dyade', 1, 4, 'digit:2', 'Chaque <k>2</k> qui marque : <c>+20 Chips</c>.', { tile: (c, s, i) => { if (i.d === 2) c.chips(20); } });
+  tal('tetractys', 'Tétractys', 1, 4, 'tetractys', 'Chaque <k>4</k> qui marque : <m>+3 Mult</m>.', { tile: (c, s, i) => { if (i.d === 4) c.mult(3); } });
+  tal('pentacle', 'Pentacle', 1, 5, 'pentacle', 'Chaque <k>5</k> posé qui marque : <g>+$1</g>.', { tile: (c, s, i) => { if (i.placed && i.d === 5) c.money(1); } });
+  tal('lemniscate', 'Lemniscate', 1, 5, 'lemniscate', 'Chaque <k>8</k> gardé en main : <m>+8 Mult</m>.', { held: (c, s, t) => { if (t.d === 8 && t.enh !== 'cam') c.mult(8); } });
+  tal('tetebeche', 'Tête-bêche', 1, 5, 'flip69', 'Pour former un Trio, un Quatuor ou un Quintette, les <k>6</k> et les <k>9</k> comptent comme un même chiffre.', {});
+  tal('ducat', 'Ducat', 1, 5, 'ducat', 'Chaque tuile d’<k>Or</k> posée qui marque : <g>+$2</g>.', { tile: (c, s, i) => { if (i.placed && i.t && i.t.enh === 'or') c.money(2); } });
+
+  tal('pupitre', 'Pupitre', 2, 6, 'lectern', '<m>+4 Mult</m> par tuile posée du même chiffre, à partir de deux : <m>+8</m> pour deux 7, <m>+20</m> pour un Quintette.', { main: (c) => { if (c.accN >= 2) c.mult(4 * c.accN); } });
+  tal('unisson', 'L’Unisson', 2, 7, 'unison', '<x>×2 Mult</x> si toutes les tuiles posées portent le même chiffre (3 min.).', { main: (c) => { if (c.allSame) c.xmult(2); } });
+  tal('canon', 'Canon', 2, 7, 'canon', 'Les tuiles posées qui forment un <k>Trio</k> ou mieux se déclenchent <k>une fois de plus</k>.', { retrig: (c, s, i) => (i.placed && ACC(c) && c.accCells.has(i.cell) ? 1 : 0) });
+  tal('harmonie', 'Harmonie', 2, 6, 'lyre', (s) => 'Gagne <m>+1 Mult</m> par tuile de chaque accord joué (deux tuiles du même chiffre ou plus).' + cur(s, 'm'), { v: 0, before: (c, s) => { if (c.accN >= 2) s.v = (s.v || 0) + c.accN; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
+  tal('resonance', 'Résonance', 2, 7, 'resonance', 'Les accords demandent <k>une tuile de moins</k> : 2 tuiles identiques font un Trio, 3 un Quatuor, 4 un Quintette.', {});
+  tal('triade', 'Triade', 2, 6, 'digit:3', 'Chaque <k>3</k> posé se déclenche <k>deux fois de plus</k>.', { retrig: (c, s, i) => (i.placed && i.d === 3 ? 2 : 0) });
+  tal('hexagramme', 'Hexagramme', 2, 6, 'hexagram', 'Chaque <k>6</k> posé qui marque : <x>×1,25 Mult</x>.', { tile: (c, s, i) => { if (i.placed && i.d === 6) c.xmult(1.25); } });
+  tal('monomanie', 'Monomanie', 2, 6, 'obsession', '<m>+2 Mult</m> par tuile de ton <k>chiffre favori</k> (le plus nombreux de ton sac).', { main: (c) => c.mult(2 * N.E.favCount(c.run)) });
+  tal('depouillement', 'Dépouillement', 2, 6, 'leaf', '<m>+3 Mult</m> par tuile de moins que 45 dans ton sac.', { main: (c) => c.mult(3 * Math.max(0, 45 - c.run.tiles.length)) });
+  tal('neuvaine', 'Neuvaine', 2, 6, 'nine', '<g>+$1</g> par <k>9</k> de ton sac à la fin de chaque épreuve (max. <g>$8</g>).', { cash: (run) => Math.min(8, N.E.bagCount(run, 9)) });
+  tal('fonderie', 'Fonderie', 2, 7, 'anvil', '<x>×0,25 Mult</x> par tuile de <k>Fer</k> dans ton sac.', { main: (c) => { const n = N.E.enhCount(c.run, 'fer'); if (n) c.xmult(r2(1 + 0.25 * n)); } });
+  tal('copiste', 'Copiste', 2, 6, 'scribe', (s) => 'Gagne <x>×0,2 Mult</x> chaque fois qu’une tuile rejoint ton sac.' + cur(s, 'x'), { v: 1, added: (run, s, n) => { s.v = r2((s.v || 1) + 0.2 * n); }, main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); } });
+  tal('aimant', 'Aimant', 2, 6, 'magnet', 'Au début de chaque épreuve, une tuile au hasard de ton sac prend ton <k>chiffre favori</k>.', { blind: (run, s, ev, who) => N.E.magnet(run, ev, who) });
+  tal('palimpseste', 'Palimpseste', 2, 7, 'palimpsest', 'La grille n’est plus remplacée entre les épreuves d’une même Sphère : la <k>Plénitude</k> devient atteignable.', {});
+  tal('constellation', 'Constellation', 2, 7, 'constel', '<x>×2 Mult</x> si la main complète un chiffre : ses 9 cases de la grille sont alors remplies.', { main: (c) => { if (c.digitDone) c.xmult(2); } });
+
+  tal('chef', 'Chef d’orchestre', 3, 8, 'baton', '<x>×3 Mult</x> si la main contient un <k>Quatuor</k> (4 tuiles du même chiffre) ou mieux.', { main: (c) => { if (c.accN >= 4) c.xmult(3); } });
+  tal('monarque', 'Monarque', 3, 8, 'scepter', 'Chaque <k>9</k> gardé en main : <x>×1,5 Mult</x>.', { held: (c, s, t) => { if (t.d === 9 && t.enh !== 'cam') c.xmult(1.5); } });
+  tal('brevet', 'Brevet de maîtrise', 3, 8, 'diploma', '<x>×3 Mult</x> si ton sac contient au moins <k>16 tuiles améliorées</k>.', { main: (c) => { if (N.E.enhCount(c.run) >= 16) c.xmult(3); } });
+
   // ───────── Légendaires (via l'Éclipse Météore)
   tal('carre_latin', 'Carré latin', 4, 20, 'latin', 'Chaque 9 qui marque : <x>×1,5 Mult</x>.', { tile: (c, s, i) => { if (i.d === 9) c.xmult(1.5); } });
   tal('tortue', 'Tortue sacrée', 4, 20, 'tortoise', 'Toutes les cases qui marquent se déclenchent <k>une fois de plus</k>.', { retrig: () => 1 });
   tal('theoreme', 'Théorème', 4, 20, 'theorem', 'Chaque chiffre qui marque ajoute son <k>carré</k> aux Chips (un 9 donne +81).', { tile: (c, s, i) => c.chips(i.d * i.d) });
   tal('sphere9', 'Neuvième Sphère', 4, 20, 'spheres', (s) => 'Gagne <x>×1 Mult</x> à chaque Gardien vaincu.' + cur(s, 'x'), { v: 1, boss: (run, s) => { s.v = (s.v || 1) + 1; }, main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); } });
   tal('infini', 'L’Infini', 4, 20, 'infinity', 'Après chaque main, la figure jouée gagne <k>1 niveau</k>.', { after: (c) => { N.E.levelUp(c.run, c.fk, 1); c.note('Niveau +1'); } });
+  tal('enneade', 'L’Ennéade', 4, 20, 'enneagram', '<x>×Mult</x> égal au nombre de tuiles de ton accord : <x>×2</x> pour deux tuiles du même chiffre, <x>×5</x> pour un Quintette.', { main: (c) => { if (c.accN >= 2) c.xmult(c.accN); } });
 
   N.TALS = L;
   N.TAL_BY = Object.fromEntries(L.map((t) => [t.id, t]));
   N.talDesc = (def, s) => (typeof def.d === 'function' ? def.d(s || { v: def.v }) : def.d);
+})();
+
+/* NOVEM — v1.4 : défis (parties à règles spéciales) et succès à débloquer */
+(function () {
+  const by = (arr) => Object.fromEntries(arr.map((x) => [x.id, x]));
+  const T = (n, o) => Array.from({ length: n }, () => Object.assign({}, o));
+  const std = (o) => { const a = []; for (let d = 1; d <= 9; d++) for (let k = 0; k < 5; k++) a.push(Object.assign({ d }, o || {})); return a; };
+
+  // ───── Défis : objectif = vaincre le Gardien de la Sphère « goal ». req = nombre de défis réussis pour le débloquer.
+  N.CHAL = [
+    { id: 'monocorde', n: 'Monocorde', icon: 'digit:7', goal: 9,
+      rules: ['Ton sac : <k>36 tuiles de 7</k> et 4 Caméléons.', 'Tu commences avec <k>Septième ciel</k>, éternel.', 'Le Gardien <k>L’Impair</k> ne se montre pas.'],
+      tiles: () => T(36, { d: 7 }).concat(T(4, { d: 7, enh: 'cam' })), tals: ['septieme'], bossBan: ['impair'] },
+    { id: 'pythagore', n: 'Pythagore', icon: 'square2', goal: 6,
+      rules: ['Ton sac ne contient que des <k>1</k>, des <k>4</k> et des <k>9</k> : quinze de chaque.', 'Tu commences avec <k>Carrés parfaits</k>, éternel.'],
+      tiles: () => T(15, { d: 1 }).concat(T(15, { d: 4 }), T(15, { d: 9 })), tals: ['carres'] },
+    { id: 'ambre', n: 'Musée d’ambre', icon: 'amber', goal: 6,
+      rules: ['Toutes tes tuiles sont en <k>Ambre</k> : leurs Chips grandissent chaque fois qu’elles marquent.', '<k>−1 main</k> par épreuve.'],
+      tiles: () => std({ enh: 'amb' }), mods: { plays: -1 } },
+    { id: 'fer', n: 'Cœur de fer', icon: 'anvil', goal: 7,
+      rules: ['Toutes tes tuiles sont en <k>Fer</k> : <x>×1,5 Mult</x> pour chacune gardée en main.', '<k>+1</k> taille de main.', 'Aucun intérêt et <k>−1 défausse</k> par épreuve.'],
+      tiles: () => std({ enh: 'fer' }), mods: { hand: 1, icap: -5, discards: -1 }, relicBan: ['bourse', 'coffre'] },
+    { id: 'double', n: 'Double ou rien', icon: 'sealred', goal: 6,
+      rules: ['Toutes tes tuiles ont un <k>Sceau rouge</k> : elles se déclenchent deux fois.', 'Les objectifs sont <k>deux fois plus élevés</k>.'],
+      tiles: () => std({ seal: 'rouge' }), tmul: 2 },
+    { id: 'palimpseste', n: 'Le Palimpseste', icon: 'palimpsest', goal: 6,
+      rules: ['Tu commences avec <k>Palimpseste</k>, éternel : la grille reste d’une épreuve à l’autre dans une même Sphère.', 'Les objectifs sont <k>50 % plus élevés</k>.'],
+      tals: ['palimpseste'], tmul: 1.5 },
+    { id: 'petit_sac', n: 'Petit sac', icon: 'bag', goal: 6,
+      rules: ['Ton sac ne contient que <k>18 tuiles</k> : deux de chaque chiffre.', 'Chaque grille garde <k>8 indices de plus</k> : moins de cases à remplir.'],
+      tiles: () => { const a = []; for (let d = 1; d <= 9; d++) a.push({ d }, { d }); return a; }, givens: 8 },
+    { id: 'brouillard', n: 'Brouillard éternel', icon: 'fog', goal: 6,
+      rules: ['Dans chaque grille, <k>un tiers des indices</k> sont masqués.', 'Ils réapparaissent quand ils marquent.'],
+      hide: 1 / 3 },
+    { id: 'chrono', n: 'Chronomètre', icon: 'clock', goal: 6, req: 2,
+      rules: ['Chaque main doit être jouée en moins de <k>45 secondes</k>.', 'Tu commences avec <g>$10</g>.'],
+      timer: 45, money: 10 },
+    { id: 'inflation', n: 'Inflation', icon: 'coins', goal: 6, req: 3,
+      rules: ['Chaque achat augmente <k>tous les prix de $1</k>, pour toute la partie.', 'Tu commences avec <g>$10</g>.'],
+      infl: true, money: 10 },
+    { id: 'funambule', n: 'Funambule', icon: 'needle', goal: 5, req: 4,
+      rules: ['<k>Une seule main</k> par épreuve.', 'Tu poses jusqu’à <k>9 tuiles</k> et tu as <k>6 défausses</k>.', 'Les objectifs sont <k>divisés par trois</k>.'],
+      mods: { plays: -3, place: 4, discards: 3 }, tmul: 1 / 3 },
+    { id: 'ascese', n: 'Ascèse', icon: 'hood', goal: 6, req: 5,
+      rules: ['<k>Aucun talisman</k> ne peut être obtenu.', 'Toutes les figures commencent au <k>niveau 4</k>.', '<k>+1</k> emplacement de consommable et <k>+1 main</k> par épreuve.'],
+      noTal: true, figLvl: 3, mods: { cons: 1, plays: 1 }, ban: ['jugement', 'meteore'] },
+  ];
+  N.CHAL_BY = by(N.CHAL);
+
+  // ───── Succès
+  const P = () => N.Profile.data;
+  const st = () => P().stats;
+  const F = (k) => (P().figs && P().figs[k]) || 0;
+  const nSeen = (k) => Object.keys(P().seen[k] || {}).length;
+  const nDone = () => Object.values(P().chal || {}).filter((x) => x && x.done).length;
+  const bestStakeWin = () => Math.max(0, ...Object.values(P().deckWins || {}));
+  const mx = (m) => (typeof m === 'function' ? m() : m);
+  const num = (get, max) => ({ test: () => get() >= mx(max), prog: () => [Math.min(get(), mx(max)), mx(max)] });
+  const A = [];
+  const ach = (cat, id, n, icon, d, t) => A.push(Object.assign({ cat, id, n, icon, d }, typeof t === 'function' ? { test: t } : t));
+
+  // Ascension
+  ach('asc', 'epreuve', 'Premier pas', 'check', 'Remporte ta première épreuve.', () => st().blinds >= 1 || st().bestAnte >= 2);
+  ach('asc', 'gardien', 'Briseur de sceaux', 'ward', 'Bats ton premier Gardien.', () => st().bosses >= 1 || st().bestAnte >= 2);
+  ach('asc', 'sphere3', 'Étoile du berger', 'star5', 'Atteins la Sphère III.', () => st().bestAnte >= 3);
+  ach('asc', 'sphere5', 'Cœur du ciel', 'sun', 'Atteins la Sphère V.', () => st().bestAnte >= 5);
+  ach('asc', 'sphere7', 'Anneaux de Saturne', 'saturn', 'Atteins la Sphère VII.', () => st().bestAnte >= 7);
+  ach('asc', 'victoire', 'Primum Mobile', 'spheres', 'Gagne une partie : traverse les neuf sphères.', () => st().wins >= 1);
+  ach('asc', 'victoires5', 'Habitué des cieux', 'crown', 'Gagne 5 parties.', num(() => st().wins, 5));
+  ach('asc', 'empyree', 'Empyrée', 'infinity', 'Atteins la Sphère XI en mode infini.', () => st().bestAnte >= 11);
+  ach('asc', 'nuit', 'Veilleur de nuit', 'moon', 'Gagne une partie en veille Nuit (III) ou plus difficile.', () => bestStakeWin() >= 3);
+  ach('asc', 'abime', 'Au fond de l’Abîme', 'void', 'Gagne une partie en veille Abîme (VI).', () => bestStakeWin() >= 6);
+  ach('asc', 'coffrets', 'Coffrets ouverts', 'chest', 'Débloque les 9 coffrets.', num(() => N.DECKS.filter((d) => N.Profile.deckUnlocked(d.id)).length, 9));
+  ach('asc', 'voyageur', 'Grand voyageur', 'compass', 'Gagne avec 3 coffrets différents.', num(() => Object.keys(P().deckWins || {}).length, 3));
+
+  // Figures
+  ach('fig', 'croix', 'Croisée des chemins', 'cross', 'Joue une Croix.', () => F('cro') >= 1);
+  ach('fig', 'triple', 'Triple alliance', 'trinity', 'Joue un Triple.', () => F('tri') >= 1);
+  ach('fig', 'quadruple', 'Quadrature', 'box', 'Joue un Quadruple.', () => F('con') >= 1);
+  ach('fig', 'plenitude', 'Plénitude', 'planet-primum', 'Remplis toute une grille.', () => st().plen >= 1);
+  ach('fig', 'trio', 'Premier Trio', 'trio', 'Joue un Trio : 3 tuiles du même chiffre.', () => F('tio') >= 1);
+  ach('fig', 'quatuor', 'Quatuor', 'lectern', 'Joue un Quatuor.', () => F('qua') >= 1);
+  ach('fig', 'quintette', 'Quintette', 'unison', 'Joue un Quintette.', () => F('qui') >= 1);
+  ach('fig', 'bestiaire', 'Bestiaire céleste', 'constel', 'Joue les 12 figures, sur l’ensemble de tes parties.', num(() => N.FIGS.filter((f) => F(f.k) > 0).length, 12));
+  ach('fig', 'astronome', 'Astronome', 'telescope', 'Monte une figure au niveau 10.', num(() => st().maxLvl || 1, 10));
+  ach('fig', 'choeur', 'Chef de chœur', 'baton', 'Joue 50 Trios, Quatuors ou Quintettes.', num(() => st().accords || 0, 50));
+
+  // Records
+  ach('rec', 'score10k', 'Dix mille', 'spark4', 'Marque 10 000 points en une seule main.', () => st().bestScore >= 1e4);
+  ach('rec', 'score100k', 'Cent mille', 'nova', 'Marque 100 000 points en une seule main.', () => st().bestScore >= 1e5);
+  ach('rec', 'score1m', 'Le million', 'supernova', 'Marque 1 million de points en une seule main.', () => st().bestScore >= 1e6);
+  ach('rec', 'score100m', 'Astronomique', 'blackhole', 'Marque 100 millions de points en une seule main.', () => st().bestScore >= 1e8);
+  ach('rec', 'un_geste', 'D’un seul geste', 'hand', 'Remporte une épreuve en une seule main.', () => st().oneHand >= 1);
+  ach('rec', 'extremis', 'In extremis', 'hourglass', 'Bats un Gardien avec ta toute dernière main.', () => st().lastHand >= 1);
+  ach('rec', 'main_sure', 'Main sûre', 'eye', 'Bats un Gardien sans faire une seule erreur.', () => st().cleanBoss >= 1);
+
+  // Sac et talismans
+  ach('sac', 'mono', 'Monomaniaque', 'obsession', 'Aie 15 tuiles du même chiffre dans ton sac.', num(() => st().maxSame || 5, 15));
+  ach('sac', 'ascete', 'Ascète', 'leaf', 'Réduis ton sac à 30 tuiles ou moins.', () => (st().minBag || 99) <= 30);
+  ach('sac', 'grenier', 'Grenier', 'basket', 'Aie 70 tuiles ou plus dans ton sac.', num(() => st().maxBag || 45, 70));
+  ach('sac', 'orfevrerie', 'Orfèvrerie', 'gem', 'Aie 20 tuiles améliorées dans ton sac.', num(() => st().maxEnh || 0, 20));
+  ach('sac', 'legende', 'Légende', 'latin', 'Possède un talisman Légendaire.', () => st().legend >= 1);
+  ach('sac', 'cresus', 'Crésus', 'coins', 'Possède $100 en même temps.', num(() => st().bestMoney || 0, 100));
+  ach('sac', 'curieux', 'Curieux', 'eye', 'Découvre 50 talismans.', num(() => nSeen('tal'), 50));
+  ach('sac', 'encyclopedie', 'Encyclopédiste', 'books', 'Découvre tous les talismans.', num(() => nSeen('tal'), () => N.TALS.length));
+  ach('sac', 'astrologue', 'Astrologue', 'planet', 'Utilise 30 Astres.', num(() => st().astres, 30));
+  ach('sac', 'tarologue', 'Tarologue', 'cards', 'Utilise 30 Arcanes.', num(() => st().arcanes, 30));
+  ach('sac', 'voix', 'Les neuf voix', 'bell', 'Rencontre les 9 Intelligences.', num(() => nSeen('intel'), 9));
+
+  // Défis
+  ach('def', 'defi1', 'Défi relevé', 'target', 'Réussis un défi.', () => nDone() >= 1);
+  ach('def', 'defi6', 'Six travaux', 'hammer', 'Réussis 6 défis.', num(nDone, 6));
+  ach('def', 'defis', 'Maître des défis', 'archon', 'Réussis tous les défis.', num(nDone, () => N.CHAL.length));
+
+  N.ACH = A;
+  N.ACH_BY = by(A);
+  N.ACH_CATS = [['asc', 'Ascension'], ['fig', 'Figures'], ['rec', 'Exploits'], ['sac', 'Sac et collection'], ['def', 'Défis']];
 })();
 
 /* NOVEM — moteur de partie (sans DOM) */
@@ -951,7 +1144,7 @@ N.VERSION = '1.3.1';
   const S = N.Sudoku;
   const E = (N.E = {});
   const hide = (o, k, v) => Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: false });
-  const prof = (k, v) => !N.LESSON && N.Profile && N.Profile.event && N.Profile.event(k, v);
+  const prof = (k, v, run) => !N.LESSON && !(run && run.lesson) && N.Profile && N.Profile.event && N.Profile.event(k, v, run);
   const see = (kind, id) => !N.LESSON && N.Profile && N.Profile.see && N.Profile.see(kind, id);
   const src = (s) => ({ k: 'tal', uid: s.uid });
   const srcOf = (s) => (!s ? null : s.k ? s : { k: 'tal', uid: s.uid });
@@ -973,6 +1166,8 @@ N.VERSION = '1.3.1';
     add(N.DECK_BY[run.deck].mods);
     for (let s = 0; s <= run.stake; s++) add(N.STAKES[s] && N.STAKES[s].mods);
     for (const id of run.relics) add(N.RELIC_BY[id] && N.RELIC_BY[id].mods);
+    const ch = E.chal(run);
+    if (ch) add(ch.mods);
     let prob = 1;
     for (const s of run.tals) {
       const d = N.TAL_BY[s.id];
@@ -1006,7 +1201,59 @@ N.VERSION = '1.3.1';
     for (const f of N.FIGS) if (run.figs[f.k].played > n) { n = run.figs[f.k].played; best = f.k; }
     return best;
   };
-  E.price = (run, base) => (base <= 0 ? 0 : Math.max(1, Math.round((base * (100 - Math.min(75, E.params(run).discount))) / 100)));
+  E.price = (run, base) => (base <= 0 ? 0 : Math.max(1, Math.round((base * (100 - Math.min(75, E.params(run).discount))) / 100)) + (run.infl || 0));
+
+  // ───────────────────────── v1.4 : défis, composition du sac, accords
+  E.chal = (run) => (run && run.chal && N.CHAL_BY ? N.CHAL_BY[run.chal] || null : null);
+  E.goalAnte = (run) => { const ch = E.chal(run); return ch ? ch.goal : 9; };
+  E.hasTal = (run, id) => run.tals.some((s) => s.id === id && !talOff(run, s));
+  E.bagCount = (run, d) => run.tiles.filter((t) => t.d === d && t.enh !== 'cam').length;
+  E.enhCount = (run, enh) => run.tiles.filter((t) => (enh ? t.enh === enh : !!t.enh)).length;
+  E.favDigit = function (run) {
+    const n = new Array(10).fill(0);
+    for (const t of run.tiles) if (t.enh !== 'cam') n[t.d]++;
+    let best = 1;
+    for (let d = 2; d <= 9; d++) if (n[d] > n[best]) best = d;
+    return best;
+  };
+  E.favCount = (run) => E.bagCount(run, E.favDigit(run));
+  // Délai de L'Horloge (Gardien) ou du défi Chronomètre, en secondes (0 = pas de minuteur)
+  E.timer = function (run) {
+    if (!run || run.phase !== 'blind' || !run.B) return 0;
+    const ch = E.chal(run);
+    const a = E.boss(run) === 'horloge' ? 40 : 0, b = ch && ch.timer ? ch.timer : 0;
+    return a && b ? Math.min(a, b) : a || b;
+  };
+  // Les tuiles du sac prennent un chiffre (As d'Épées, Aimant)
+  E.converge = function (run, src, n, ev, s) {
+    const r = E.R(run);
+    const d = src.d;
+    const pool = r.shuffle(run.tiles.filter((t) => t !== src && t.enh !== 'cam' && t.d !== d));
+    const hit = pool.slice(0, n);
+    hit.forEach((t) => { t.d = d; ev && ev.push({ t: 'tile', uid: t.uid }); });
+    if (ev && hit.length) ev.push({ t: 'n', text: hit.length + (hit.length > 1 ? ' tuiles deviennent des ' : ' tuile devient un ') + d, s: srcOf(s) });
+    if (run.B) E.sortHand(run);
+    return hit.length;
+  };
+  E.magnet = function (run, ev, s) {
+    const fav = E.favDigit(run);
+    const r = E.R(run);
+    const pool = run.tiles.filter((t) => t.enh !== 'cam' && t.d !== fav);
+    if (!pool.length) return;
+    const t = r.pick(pool);
+    t.d = fav;
+    ev && ev.push({ t: 'n', text: 'Une tuile devient un ' + fav, s: srcOf(s) });
+    if (run.B) E.sortHand(run);
+  };
+  // Partie sauvegardée par une version précédente : on complète ce qui manque
+  E.migrate = function (run) {
+    if (!run) return run;
+    run.figs = run.figs || {};
+    for (const f of N.FIGS) if (!run.figs[f.k]) run.figs[f.k] = { lvl: 1, played: 0 };
+    run.stats = run.stats || {};
+    for (const k of ['discards', 'accords', 'maxAcc']) if (run.stats[k] == null) run.stats[k] = 0;
+    return run;
+  };
 
   // Résolution des copies (Écho) et parcours des talismans actifs
   function resolve(run, idx, depth) {
@@ -1040,6 +1287,8 @@ N.VERSION = '1.3.1';
     const base = E.baseTarget(run, run.ante);
     let m = kind === 'small' ? 1 : kind === 'big' ? 1.5 : 2;
     if (kind === 'boss' && bossId && N.BOSS_BY[bossId].tm) m = N.BOSS_BY[bossId].tm;
+    const ch = E.chal(run);
+    if (ch && ch.tmul) m *= ch.tmul;
     return Math.floor(base * m);
   };
   E.blindTarget = (run, i) => {
@@ -1053,20 +1302,24 @@ N.VERSION = '1.3.1';
 
   function rollPres(run) {
     const r = E.R(run);
-    const pool = N.PRESAGES.filter((p) => p.min <= run.ante);
+    const ch = E.chal(run);
+    const noTal = ch && ch.noTal ? ['rare', 'insolite', 'irise', 'p_cabinet'] : [];
+    const pool = N.PRESAGES.filter((p) => p.min <= run.ante && !noTal.includes(p.id));
     const p = r.pick(pool);
     const o = { id: p.id };
-    if (p.id === 'orbital') o.fk = r.pick(N.FIGS.slice(1, 8)).k;
+    if (p.id === 'orbital') o.fk = r.pick(N.FIGS.filter((f) => f.k !== 'esq' && f.k !== 'ple')).k;
     return o;
   }
   function rollRelic(run, excl) {
-    const pool = N.RELICS.filter((x) => !run.relics.includes(x.id) && !(excl || []).includes(x.id) && (!x.req || run.relics.includes(x.req)));
+    const ban = (E.chal(run) && E.chal(run).relicBan) || [];
+    const pool = N.RELICS.filter((x) => !run.relics.includes(x.id) && !(excl || []).includes(x.id) && !ban.includes(x.id) && (!x.req || run.relics.includes(x.req)));
     return pool.length ? E.R(run).pick(pool).id : null;
   }
   function setupAnte(run) {
     const r = E.R(run);
     const fin = run.ante % 9 === 0;
-    const pool = N.BOSSES.filter((b) => (fin ? b.fin : !b.fin && b.min <= run.ante));
+    const ban = (E.chal(run) && E.chal(run).bossBan) || [];
+    const pool = N.BOSSES.filter((b) => (fin ? b.fin : !b.fin && b.min <= run.ante) && !ban.includes(b.id));
     let avail = pool.filter((b) => !run.bossSeen.includes(b.id));
     if (!avail.length) { run.bossSeen = run.bossSeen.filter((id) => !pool.some((b) => b.id === id)); avail = pool; }
     const boss = r.pick(avail);
@@ -1092,14 +1345,16 @@ N.VERSION = '1.3.1';
   }
   E.makeTal = makeTal;
   E.newRun = function (opts) {
-    opts = opts || {};
+    opts = Object.assign({}, opts || {});
+    const ch0 = opts.chal && N.CHAL_BY && N.CHAL_BY[opts.chal];
+    if (ch0) { opts.deck = ch0.deck || 'ivoire'; opts.stake = ch0.stake || 0; }
     const seed = String(opts.seed || N.newSeed()).toUpperCase().slice(0, 16);
     const run = {
       v: 1, seed, rng: new N.RNG(seed).s, deck: opts.deck || 'ivoire', stake: opts.stake || 0,
       ante: 1, bi: 0, blinds: [], phase: 'select', money: 4, tiles: [], nid: 0,
       tals: [], cons: [], relics: [], figs: {}, bossSeen: [], relicOffer: null, pend: {},
       B: null, shop: null, pack: null, cash: null, lastFig: null, handMod: 0, endless: false, won: false,
-      stats: { plays: 0, best: 0, bestFig: null, units: 0, plen: 0, mistakes: 0, destroyed: 0, skips: 0, blinds: 0, rerolls: 0, bought: 0, astres: 0, arcanes: 0, score: 0 },
+      stats: { plays: 0, best: 0, bestFig: null, units: 0, plen: 0, mistakes: 0, destroyed: 0, skips: 0, blinds: 0, rerolls: 0, bought: 0, astres: 0, arcanes: 0, score: 0, discards: 0, accords: 0, maxAcc: 0 },
       t0: Date.now(),
     };
     for (const f of N.FIGS) run.figs[f.k] = { lvl: 1, played: 0 };
@@ -1114,6 +1369,21 @@ N.VERSION = '1.3.1';
     if (deck.allLvl) for (const f of N.FIGS) run.figs[f.k].lvl += deck.allLvl;
     if (deck.cons) for (const [k, id] of deck.cons) run.cons.push({ uid: ++run.nid, kind: k, id });
     if (deck.tals) for (const id of deck.tals) run.tals.push(makeTal(run, id, { eternal: true }));
+    const ch = opts.chal && N.CHAL_BY && N.CHAL_BY[opts.chal];
+    if (ch) {
+      run.chal = ch.id;
+      if (ch.tiles) {
+        run.tiles = [];
+        for (const sp of ch.tiles()) run.tiles.push(Object.assign({ uid: ++run.nid }, sp));
+      }
+      if (ch.money != null) run.money = ch.money;
+      if (ch.tals) for (const id of ch.tals) run.tals.push(makeTal(run, id, { eternal: true }));
+      if (ch.relics) run.relics.push(...ch.relics);
+      if (ch.cons) for (const [k, id] of ch.cons) run.cons.push({ uid: ++run.nid, kind: k, id });
+      if (ch.figLvl) for (const f of N.FIGS) run.figs[f.k].lvl += ch.figLvl;
+      if (ch.setup) ch.setup(run, E);
+    }
+    E.migrate(run);
     setupAnte(run);
     return run;
   };
@@ -1123,13 +1393,20 @@ N.VERSION = '1.3.1';
     const r = E.R(run);
     const spec = N.GRID_SPEC[Math.min(run.ante, 9) - 1];
     const boss0 = E.boss(run);
-    const pz = S.puzzle(r, boss0 === 'aiguille' ? { givens: 54, level: 1 } : { givens: spec[0], level: spec[1] });
+    const ch = E.chal(run);
+    const o = boss0 === 'aiguille' ? { givens: 54, level: 1 } : { givens: spec[0] + ((ch && ch.givens) || 0), level: spec[1] };
+    // v1.4 : la grille s'accorde au sac — les chiffres nombreux laissent plus de cases vides
+    const cnt = new Array(10).fill(0);
+    let tot = 0;
+    for (const t of run.tiles) if (t.enh !== 'cam') { cnt[t.d]++; tot++; }
+    if (tot) { o.w = cnt.map((n) => Math.max(0.15, Math.min(6, (n * 9) / tot))); o.w[0] = 0; }
+    const pz = S.puzzle(r, o);
     const g = {
       puz: pz.puz, sol: pz.sol, val: pz.puz.slice(),
       own: new Array(81).fill(0), rev: new Array(81).fill(0), hid: new Array(81).fill(0), notes: new Array(81).fill(0), rot: 0,
     };
     const boss = E.boss(run);
-    const frac = boss === 'brouillard' ? 1 / 3 : boss === 'linceul' ? 1 / 2 : 0;
+    const frac = boss === 'brouillard' ? 1 / 3 : boss === 'linceul' ? 1 / 2 : ch && ch.hide ? ch.hide : 0;
     if (frac) {
       const gv = [];
       for (let i = 0; i < 81; i++) if (g.puz[i]) gv.push(i);
@@ -1160,12 +1437,26 @@ N.VERSION = '1.3.1';
     B.plays = Math.max(1, B.plays);
     B.discards = Math.max(0, B.discards);
     B.free = p.free;
-    B.grid = makeGrid(run);
+    const keep = run.keep;
+    run.keep = null;
+    if (keep && keep.ante === run.ante && E.hasTal(run, 'palimpseste') && boss !== 'aiguille' && keep.g.val.some((v) => !v)) {
+      B.grid = keep.g;
+      B.grid.hid = new Array(81).fill(0);
+      const frac = boss === 'brouillard' ? 1 / 3 : boss === 'linceul' ? 1 / 2 : 0;
+      if (frac) {
+        const gv = [];
+        for (let i = 0; i < 81; i++) if (B.grid.puz[i]) gv.push(i);
+        r.shuffle(gv);
+        gv.slice(0, Math.floor(gv.length * frac)).forEach((i) => (B.grid.hid[i] = 1));
+      }
+      B.kept = true;
+    } else B.grid = makeGrid(run);
     B.draw = r.shuffle(run.tiles.map((t) => t.uid));
     run.phase = 'blind';
     eachTal(run, true, (d, s, who) => { if (d.blind) d.blind(run, s, ev, who); });
     if (p.rev) E.reveal(run, p.rev, ev, { k: 'relic' });
     E.draw(run, ev);
+    E.unstick(run, ev);
     return { ok: true, ev };
   };
 
@@ -1210,6 +1501,36 @@ N.VERSION = '1.3.1';
     return true;
   };
 
+  // v1.4 : si plus aucune tuile du sac ne peut être posée sur la grille, une nouvelle grille arrive
+  E.canAnyPlace = function (run) {
+    const B = run.B;
+    if (!B) return true;
+    const g = B.grid;
+    const pend = new Set(B.pend.map((x) => x.cell));
+    const need = new Set();
+    let empty = 0;
+    for (let i = 0; i < 81; i++) if (!g.val[i] && !pend.has(i)) { need.add(g.sol[i]); empty++; }
+    if (!empty) return true;
+    let cams = 0;
+    for (const u of B.hand.concat(B.draw, B.disc)) {
+      if (B.face.includes(u)) return true;
+      const t = E.tile(run, u);
+      if (!t) continue;
+      if (t.enh === 'cam') cams++;
+      else if (need.has(t.d)) return true;
+    }
+    // il ne reste que des Caméléons : on garde la grille s'ils suffisent à la finir
+    return cams > 0 && cams >= empty;
+  };
+  E.unstick = function (run, ev) {
+    const B = run.B;
+    if (!B || run.lesson || run.phase !== 'blind' || B.pend.length) return false;
+    if (E.canAnyPlace(run)) return false;
+    B.grid = makeGrid(run);
+    ev && ev.push({ t: 'newgrid', stuck: true });
+    return true;
+  };
+
   // ───────────────────────── Pose
   function mistake(run, uid, cell) {
     const B = run.B, ev = [];
@@ -1230,7 +1551,7 @@ N.VERSION = '1.3.1';
       if (B.discards > 0) { B.discards--; cost = 'discard'; }
       else { cost = 'tile'; E.destroyTiles(run, [uid], ev); }
     }
-    prof('mistake');
+    prof('mistake', null, run);
     return { ok: false, mistake: true, cost, cell, ev };
   }
 
@@ -1292,15 +1613,43 @@ N.VERSION = '1.3.1';
     for (let i = 0; i < 81 && full; i++) if (!g.val[i] && !pend.has(i)) full = false;
     const counts = { r: 0, c: 0, b: 0 };
     for (const u of units) counts[S.unitType(u)]++;
-    return { units, counts, full };
+    return Object.assign({ units, counts, full }, E.accord(run, B.pend));
+  };
+  // Accord : le plus grand groupe de tuiles posées du même chiffre (Miroir = 2, Tête-bêche : 6 = 9)
+  E.accord = function (run, placed) {
+    const flip = E.hasTal(run, 'tetebeche');
+    const key = (d) => (flip && d === 6 ? 9 : d);
+    const cnt = {}, tiles = {};
+    for (const x of placed) {
+      const t = E.tile(run, x.uid);
+      const k = key(x.d);
+      cnt[k] = (cnt[k] || 0) + (t && t.enh === 'mir' ? 2 : 1);
+      tiles[k] = tiles[k] || 0;
+      tiles[k]++;
+    }
+    let acc = 0, accD = 0;
+    for (const k in cnt) if (cnt[k] > acc || (cnt[k] === acc && +k > accD)) { acc = cnt[k]; accD = +k; }
+    let accN = acc;
+    if (acc >= 2 && E.hasTal(run, 'resonance')) accN++;
+    const accCells = new Set(placed.filter((x) => key(x.d) === accD).map((x) => x.cell));
+    const allSame = placed.length >= 3 && Object.keys(tiles).length === 1;
+    return { acc, accN, accD, accCells, allSame };
+  };
+  // Figure retenue : la meilleure entre celle des unités complétées et celle de l'accord
+  E.figOf = function (run, comp) {
+    const geo = N.classify(comp.counts, comp.full);
+    const ak = N.ACC_FIG(comp.accN || 0);
+    if (!ak || geo === 'ple') return geo;
+    const v = (fk) => { const b = E.figBase(run, fk); return b.c * b.m; };
+    return v(ak) > v(geo) ? ak : geo;
   };
   E.preview = function (run) {
     const B = run.B;
     if (!B || !B.pend.length) return null;
     const comp = E.completed(run);
-    const fk = N.classify(comp.counts, comp.full);
+    const fk = E.figOf(run, comp);
     const b = E.figBase(run, fk);
-    return { fk, lvl: b.lvl, C: b.c, M: b.m, units: comp.units, full: comp.full };
+    return { fk, lvl: b.lvl, C: b.c, M: b.m, units: comp.units, full: comp.full, accD: N.FIG_BY[fk].acc ? comp.accD : 0, accCells: N.FIG_BY[fk].acc ? comp.accCells : null };
   };
 
   // ───────────────────────── Score d'une main
@@ -1313,9 +1662,10 @@ N.VERSION = '1.3.1';
     const c = { run, B, fk, comp, counts: comp.counts, units: comp.units, n: comp.units.length, full: comp.full, placed, ev, cur: null, glass: new Set(), prob: E.params(run).prob, C: 0, M: 0 };
     c.placedSet = new Set(placed.map((x) => x.cell));
     c.digits = placed.map((x) => x.d);
-    const cnt = {};
-    for (const d of c.digits) cnt[d] = (cnt[d] || 0) + 1;
-    c.maxSame = Math.max(0, ...Object.values(cnt));
+    c.acc = comp.acc || 0; c.accN = comp.accN || 0; c.accD = comp.accD || 0; c.accCells = comp.accCells || new Set(); c.allSame = !!comp.allSame;
+    c.maxSame = c.acc;
+    c.digitDone = Array.from(new Set(c.digits)).some((d) => g.val.filter((v) => v === d).length >= 9);
+    c.bouture = [];
     const ds = Array.from(new Set(c.digits)).sort((a, b) => a - b);
     let best = ds.length ? 1 : 0, run_ = 1;
     for (let i = 1; i < ds.length; i++) { if (ds[i] === ds[i - 1] + 1) { run_++; best = Math.max(best, run_); } else run_ = 1; }
@@ -1350,7 +1700,7 @@ N.VERSION = '1.3.1';
     c.money = (n, s) => { if (!n) return; run.money = Math.max(0, run.money + n); ev.push({ t: '$', v: n, s: s || c.cur, money: run.money }); };
     c.note = (text, s) => ev.push({ t: 'n', text, s: s || c.cur });
     c.setBase = () => { const b = E.figBase(run, fk); c.lvl = b.lvl; c.C = b.c; c.M = b.m; };
-    c.relevel = () => { c.setBase(); ev.push({ t: 'fig', fk, lvl: c.lvl, C: c.C, M: c.M }); };
+    c.relevel = () => { c.setBase(); ev.push({ t: 'fig', fk, lvl: c.lvl, C: c.C, M: c.M, accD: N.FIG_BY[fk].acc ? c.accD : 0 }); };
     c.setBase();
     return c;
   }
@@ -1372,6 +1722,8 @@ N.VERSION = '1.3.1';
         else if (t.enh === 'ard') c.mult(4, cs);
         else if (t.enh === 'cri') { c.xmult(2, cs); c.glass.add(t.uid); }
         else if (t.enh === 'for') { if (c.roll(1 / 5)) c.mult(20, cs); if (c.roll(1 / 15)) c.money(20, cs); }
+        else if (t.enh === 'amb') { c.chips(10 + (t.amb || 0), cs); t.amb = (t.amb || 0) + 5; }
+        else if (t.enh === 'bou' && !c.bouture.some((x) => x.uid === t.uid) && c.roll(1 / 4)) { c.bouture.push({ uid: t.uid, d: t.d }); c.note('Bouture !', cs); }
         if (t.ed === 'lun') c.chips(50, cs);
         else if (t.ed === 'sol') c.mult(10, cs);
         else if (t.ed === 'ste') c.xmult(1.5, cs);
@@ -1397,7 +1749,7 @@ N.VERSION = '1.3.1';
     if (run.phase !== 'blind' || !B || !B.pend.length) return { ok: false };
     const g = B.grid, r = E.R(run), boss = E.boss(run);
     const comp = E.completed(run);
-    const fk = N.classify(comp.counts, comp.full);
+    const fk = E.figOf(run, comp);
     if (boss === 'joug' && B.pend.length !== Math.min(5, E.maxPlace(run))) return { ok: false, msg: 'Le Joug exige exactement ' + Math.min(5, E.maxPlace(run)) + ' tuiles.' };
     if (boss === 'oeil' && fk !== 'esq' && B.figs[fk]) return { ok: false, msg: 'L’Œil : ' + N.FIG_BY[fk].n + ' a déjà été jouée.' };
     if (boss === 'bouche' && fk !== 'esq' && B.onlyFig && B.onlyFig !== fk) return { ok: false, msg: 'La Bouche : seule la figure ' + N.FIG_BY[B.onlyFig].n + ' est permise.' };
@@ -1411,7 +1763,7 @@ N.VERSION = '1.3.1';
     B.pend = [];
     if (boss === 'bras' && run.figs[fk].lvl > 1) { run.figs[fk].lvl--; ev.push({ t: 'n', text: N.FIG_BY[fk].n + ' −1 niveau', s: { k: 'boss' } }); }
     const c = makeCtx(run, fk, comp, placed, ev);
-    ev.push({ t: 'fig', fk, lvl: c.lvl, C: c.C, M: c.M });
+    ev.push({ t: 'fig', fk, lvl: c.lvl, C: c.C, M: c.M, accD: N.FIG_BY[fk].acc ? c.accD : 0 });
     for (const x of placed) { const t = E.tile(run, x.uid); if (t && t.seal === 'or') c.money(3, { k: 'cell', cell: x.cell }); }
     if (boss === 'dent') c.money(-placed.length, { k: 'boss' });
     eachTal(run, false, (d, s) => { if (d.before) { c.cur = src(s); d.before(c, s); } });
@@ -1443,6 +1795,7 @@ N.VERSION = '1.3.1';
     c.cur = null;
     eachTal(run, false, (d, s) => { if (d.after) { c.cur = src(s); d.after(c, s); } });
     c.cur = null;
+    for (const b of c.bouture) E.addTile(run, { d: b.d }, ev);
 
     const broken = [];
     for (const uid of c.glass) if (r.next() < 0.25) broken.push(uid);
@@ -1459,11 +1812,13 @@ N.VERSION = '1.3.1';
     const st = run.stats;
     st.plays++; st.units += comp.units.length; st.score += score;
     if (score > st.best) { st.best = score; st.bestFig = fk; }
-    prof('play', { score, fk, units: comp.units.length });
+    if (N.FIG_BY[fk].acc) st.accords = (st.accords || 0) + 1;
+    st.maxAcc = Math.max(st.maxAcc || 0, c.accN);
+    prof('play', { score, fk, units: comp.units.length, acc: c.accN, accD: c.accD, lvl: c.lvl }, run);
     if (comp.full) {
       st.plen++;
       c.money(5, { k: 'grid' });
-      prof('plen');
+      prof('plen', null, run);
       B.grid = makeGrid(run);
       ev.push({ t: 'newgrid' });
     }
@@ -1476,8 +1831,12 @@ N.VERSION = '1.3.1';
     }
     if (won) { run.phase = 'cash'; prepareCash(run); }
     else if (B.plays <= 0) { run.phase = 'over'; endRun(run, false); }
-    else E.draw(run, ev);
-    return { ok: true, ev, score, fk, won, lost: run.phase === 'over' };
+    else {
+      E.draw(run, ev);
+      E.unstick(run, ev);
+      if (!B.hand.length && !B.draw.length && !B.disc.length) { ev.push({ t: 'n', text: 'Plus aucune tuile à poser', s: { k: 'boss' } }); run.phase = 'over'; endRun(run, false); }
+    }
+    return { ok: true, ev, score, fk, won, lost: run.phase === 'over', accD: N.FIG_BY[fk].acc ? c.accD : 0 };
   };
 
   E.forfeit = function (run) {
@@ -1487,7 +1846,7 @@ N.VERSION = '1.3.1';
     B.plays--;
     B.playIdx++;
     const ev = [{ t: 'n', text: 'Temps écoulé !', s: { k: 'boss' } }];
-    if (B.plays <= 0) { run.phase = 'over'; endRun(run, false); } else E.draw(run, ev);
+    if (B.plays <= 0) { run.phase = 'over'; endRun(run, false); } else { E.draw(run, ev); E.unstick(run, ev); }
     return { ok: true, ev, lost: run.phase === 'over', timeout: true };
   };
 
@@ -1524,7 +1883,7 @@ N.VERSION = '1.3.1';
     const free = uids.every((u) => E.isDead(run, u));
     if (!free && B.discards <= 0) return { ok: false, msg: 'Plus de défausse disponible.' };
     const ev = [];
-    if (!free) B.discards--;
+    if (!free) { B.discards--; run.stats.discards = (run.stats.discards || 0) + 1; }
     B.hand = B.hand.filter((u) => !uids.includes(u));
     B.face = B.face.filter((u) => !uids.includes(u));
     B.disc.push(...uids);
@@ -1532,6 +1891,7 @@ N.VERSION = '1.3.1';
     tiles.forEach((t) => { if (t.seal === 'violet') E.createRandomCons(run, 'arc', ev, { k: 'tile', uid: t.uid }); });
     eachTal(run, true, (d, s, who) => { if (d.discard) d.discard(run, s, tiles, ev, who); });
     E.draw(run, ev);
+    E.unstick(run, ev);
     return { ok: true, ev, free };
   };
   E.mulligan = function (run, ev) {
@@ -1570,15 +1930,18 @@ N.VERSION = '1.3.1';
     bl.st = 'done';
     eachTal(run, false, (d, s) => { if (d.end) d.end(run, s, ev); });
     const wasBoss = bl.kind === 'boss';
+    const B0 = run.B;
+    prof('blindWon', { kind: bl.kind, boss: bl.boss, plays: B0.playIdx, playsLeft: B0.plays, mistakes: B0.mistakes, score: B0.score, target: B0.target }, run);
+    run.keep = !wasBoss && E.hasTal(run, 'palimpseste') && B0.grid.val.some((v) => !v) ? { ante: run.ante, g: B0.grid } : null;
     run.B = null;
     run.cash = null;
     run.stats.blinds++;
     if (wasBoss) {
       eachTal(run, false, (d, s) => { if (d.boss) { d.boss(run, s, ev); E.tnote(ev, s, '×' + N.fmtM(s.v)); } });
       if (run.relics.includes('planetaire')) E.levelUp(run, E.mostPlayed(run), 1, ev);
-      prof('ante', run.ante);
+      prof('ante', run.ante, run);
       run.ante++;
-      if (run.ante > 9 && !run.won) {
+      if (run.ante > E.goalAnte(run) && !run.won) {
         run.won = true;
         run.phase = 'won';
         endRun(run, true);
@@ -1590,6 +1953,7 @@ N.VERSION = '1.3.1';
       run.blinds[run.bi].st = 'next';
     }
     E.enterShop(run, ev);
+    prof('state', null, run);
     return { ok: true, ev };
   };
   E.continueEndless = function (run) {
@@ -1657,7 +2021,7 @@ N.VERSION = '1.3.1';
   }
   function genConsItem(run, sh, kind) {
     const r = E.R(run);
-    const list = kind === 'arc' ? N.ARC : kind === 'ast' ? N.AST : N.ECL.filter((e) => !e.rare);
+    const list = consList(run, kind);
     const taken = new Set(sh ? sh.items.filter((i) => i.type === kind).map((i) => i.id) : []);
     let pool = list.filter((x) => !taken.has(x.id));
     if (!pool.length) pool = list;
@@ -1667,11 +2031,22 @@ N.VERSION = '1.3.1';
   }
   function genItem(run, sh) {
     const p = E.params(run);
-    const w = { tal: 20, arc: 4 * (1 + p.arcW), ast: 4 * (1 + p.astW) };
+    const ch = E.chal(run);
+    const w = { tal: ch && ch.noTal ? 0 : 20, arc: 4 * (1 + p.arcW), ast: 4 * (1 + p.astW) };
     const type = E.R(run).weighted(['tal', 'arc', 'ast'], (k) => w[k]);
     return type === 'tal' ? genTalItem(run, sh) : genConsItem(run, sh, type);
   }
-  function genPack(run) { const def = E.R(run).weighted(N.PACKS, (d) => d.w); return { id: def.id, cost: E.price(run, def.cost) }; }
+  function consList(run, kind) {
+    const ch = E.chal(run), ban = (ch && ch.ban) || [];
+    const list = kind === 'arc' ? N.ARC : kind === 'ast' ? N.AST : N.ECL.filter((e) => !e.rare);
+    return list.filter((x) => !ban.includes(x.id));
+  }
+  E.consList = consList;
+  function genPack(run) {
+    const ch = E.chal(run);
+    const def = E.R(run).weighted(N.PACKS, (d) => (ch && ch.noTal && d.kind === 'tal' ? 0 : d.w));
+    return { id: def.id, cost: E.price(run, def.cost) };
+  }
 
   E.enterShop = function (run, ev) {
     ev = ev || [];
@@ -1749,17 +2124,28 @@ N.VERSION = '1.3.1';
       run.relics.push(it.id);
       if (!it.extra) run.relicOffer = null;
       ev.push({ t: 'relic', id: it.id });
-      prof('relic');
+      prof('relic', null, run);
     } else if (where === 'packs') {
       run.money -= it.cost;
       it.sold = true;
+      inflate(run);
       E.openPack(run, it.id, 'shop', ev);
       return { ok: true, ev, pack: true };
     } else return { ok: false };
     it.sold = true;
+    inflate(run);
     eachTal(run, false, (d, s) => { if (d.buy) d.buy(run, s, it, ev); });
+    prof('state', null, run);
     return { ok: true, ev };
   };
+  // Défi Inflation : chaque achat augmente tous les prix de $1
+  function inflate(run) {
+    const ch = E.chal(run);
+    if (!ch || !ch.infl) return;
+    run.infl = (run.infl || 0) + 1;
+    const sh = run.shop;
+    if (sh) for (const k of ['items', 'relics', 'packs']) sh[k].forEach((x) => { if (!x.sold && x.cost > 0) x.cost++; });
+  }
   E.leaveShop = function (run) {
     if (run.phase !== 'shop') return { ok: false };
     run.shop = null;
@@ -1830,7 +2216,7 @@ N.VERSION = '1.3.1';
     if (kind === 'ast') run.stats.astres++;
     if (kind === 'arc') run.stats.arcanes++;
     see(kind, def.id);
-    prof('use', kind);
+    prof('use', kind, run);
     eachTal(run, false, (d, s) => { if (d.consUsed) { const before = s.v; d.consUsed(run, s, kind, def.id, ev); if (s.v !== before) E.tnote(ev, s, '×' + N.fmtM(s.v)); } });
     if (run.B) E.sortHand(run);
   }
@@ -1857,11 +2243,11 @@ N.VERSION = '1.3.1';
     return true;
   };
   E.createRandomCons = function (run, kind, ev, s) {
-    const list = kind === 'arc' ? N.ARC : kind === 'ast' ? N.AST : N.ECL.filter((e) => !e.rare);
-    return E.createCons(run, kind, E.R(run).pick(list).id, ev, s);
+    return E.createCons(run, kind, E.R(run).pick(consList(run, kind)).id, ev, s);
   };
   E.createRandomTal = function (run, ev, rar) {
     if (E.talRoom(run) <= 0) return false;
+    if (E.chal(run) && E.chal(run).noTal) { ev && ev.push({ t: 'n', text: 'Aucun talisman dans ce défi' }); return false; }
     const r = E.R(run);
     rar = rar || rarity(run);
     const taken = new Set(run.tals.map((s) => s.id));
@@ -1945,12 +2331,13 @@ N.VERSION = '1.3.1';
     dirty(run);
     if (run.B) run.B.draw.splice(E.R(run).int(run.B.draw.length + 1), 0, t.uid);
     ev && ev.push({ t: 'addtile', uid: t.uid });
+    eachTal(run, false, (d, s) => { if (d.added) { d.added(run, s, 1, ev); E.tnote(ev, s, '×' + N.fmtM(s.v)); } });
     return t;
   };
   E.randomTile = function (run, o) {
     const r = E.R(run);
     const t = { d: r.range(1, 9) };
-    if ((o && o.enh) || r.next() < 0.45) t.enh = r.weighted(['grav', 'ard', 'cri', 'fer', 'or', 'for', 'cam'], (e) => ({ grav: 3, ard: 3, cri: 2, fer: 2, or: 2, for: 2, cam: 1 }[e]));
+    if ((o && o.enh) || r.next() < 0.45) t.enh = r.weighted(['grav', 'ard', 'cri', 'fer', 'or', 'for', 'cam', 'mir', 'amb', 'bou'], (e) => ({ grav: 3, ard: 3, cri: 2, fer: 2, or: 2, for: 2, cam: 1, mir: 1.5, amb: 1.5, bou: 1 }[e]));
     if (r.next() < 0.07) t.ed = r.pick(['lun', 'sol', 'ste']);
     if (r.next() < 0.08) t.seal = r.pick(['rouge', 'or', 'bleu', 'violet']);
     return t;
@@ -1985,13 +2372,13 @@ N.VERSION = '1.3.1';
         });
         break;
       }
-      case 'arc': uniq(() => { const id = r.pick(N.ARC).id; see('arc', id); return { type: 'arc', id }; }); break;
+      case 'arc': uniq(() => { const id = r.pick(consList(run, 'arc')).id; see('arc', id); return { type: 'arc', id }; }); break;
       case 'ast': {
         const tele = run.relics.includes('telescope');
         uniq((k) => { const id = k === 0 && tele ? N.FIG_BY[E.mostPlayed(run)].astre : r.pick(N.AST).id; see('ast', id); return { type: 'ast', id }; });
         break;
       }
-      case 'ecl': uniq(() => { const id = r.next() < 0.04 ? 'meteore' : r.pick(N.ECL.filter((e) => !e.rare)).id; see('ecl', id); return { type: 'ecl', id }; }); break;
+      case 'ecl': uniq(() => { const id = r.next() < 0.04 && !(E.chal(run) && E.chal(run).noTal) ? 'meteore' : r.pick(consList(run, 'ecl')).id; see('ecl', id); return { type: 'ecl', id }; }); break;
       case 'tui': uniq(() => ({ type: 'tui', tile: E.randomTile(run) })); break;
     }
     if (def.kind === 'arc' || def.kind === 'ecl') {
@@ -2066,6 +2453,13 @@ N.VERSION = '1.3.1';
   const T = (s, size, y) => `<text x="12" y="${y || 17}" text-anchor="middle" font-family="Cardo, Georgia, serif" font-weight="700" font-size="${size || 15}" fill="currentColor" stroke="none">${s}</text>`;
   const rays = (cx, cy, r1, r2, n) => { let s = ''; for (let i = 0; i < n; i++) { const a = (2 * Math.PI * i) / n; s += L((cx + r1 * Math.cos(a)).toFixed(2), (cy + r1 * Math.sin(a)).toFixed(2), (cx + r2 * Math.cos(a)).toFixed(2), (cy + r2 * Math.sin(a)).toFixed(2)); } return s; };
   const mini = (x, y, s) => R(x, y, s, s, 0.8);
+  const TX = (s, x, y, size) => `<text x="${x}" y="${y}" text-anchor="middle" font-family="Cardo, Georgia, serif" font-weight="700" font-size="${size || 12}" fill="currentColor" stroke="none">${s}</text>`;
+  // pentagramme {5/2} et ennéagramme (triangle 3-6-9 et hexade 1-4-2-8-5-7)
+  const pgram = (cx, cy, r) => { const p = [0, 2, 4, 1, 3].map((k) => { const a = -Math.PI / 2 + (k * 2 * Math.PI) / 5; return (cx + r * Math.cos(a)).toFixed(2) + ' ' + (cy + r * Math.sin(a)).toFixed(2); }); return 'M' + p.join('L') + 'Z'; };
+  const ennea = (cx, cy, r) => {
+    const pt = (k) => { const a = -Math.PI / 2 + (k % 9) * (2 * Math.PI / 9); return (cx + r * Math.cos(a)).toFixed(2) + ' ' + (cy + r * Math.sin(a)).toFixed(2); };
+    return 'M' + [3, 6, 9].map(pt).join('L') + 'Z' + 'M' + [1, 4, 2, 8, 5, 7].map(pt).join('L') + 'Z';
+  };
 
   const I = {
     // interface
@@ -2234,6 +2628,37 @@ N.VERSION = '1.3.1';
     aurora: P('M3 18c3-8 5-12 9-12s6 4 9 12') + P('M6 18c2-6 3-9 6-9s4 3 6 9'),
     zenith: L(12, 21, 12, 3) + P('M8 7l4-4 4 4') + C(12, 14, 3),
     equinox: C(12, 12, 8) + P('M12 4a8 8 0 0 1 0 16z', 1),
+    // v1.4 : accords, chiffres, sac, règles, As, défis
+    choir: C(6, 8.5, 2.3) + C(12, 6.5, 2.3) + C(18, 8.5, 2.3) + P('M2.5 20c0-4 1.6-6.5 3.5-6.5s3.5 2.5 3.5 6.5M8.5 18c0-4 1.6-6.5 3.5-6.5s3.5 2.5 3.5 6.5M14.5 20c0-4 1.6-6.5 3.5-6.5s3.5 2.5 3.5 6.5'),
+    tetractys: [[12, 4], [9.5, 9], [14.5, 9], [7, 14], [12, 14], [17, 14], [4.5, 19], [9.5, 19], [14.5, 19], [19.5, 19]].map(([x, y]) => C(x, y, 1.35, 1)).join(''),
+    pentacle: C(12, 12, 9.5) + P(pgram(12, 12.4, 8)),
+    lemniscate: C(12, 7.5, 4) + C(12, 16.5, 4.5),
+    flip69: TX('6', 7.5, 13, 13) + TX('9', 16.5, 19, 13) + P('M14 4.5a6 6 0 0 1 5 4.5M10 19.5a6 6 0 0 1-5-4.5') + P('M19 6v3h-3M5 18v-3h3'),
+    ducat: C(12, 12, 9) + C(12, 12, 6) + P('M8.8 13.6l1.2-3.4 2 2.2 2-2.2 1.2 3.4z'),
+    lectern: P('M3.5 4.5l17-1.6-1.2 8.2-14.6 1.3z') + L(6.3, 7, 17.6, 6) + L(6.6, 9.3, 17.3, 8.3) + L(12, 11.9, 12, 18.5) + P('M12 18.5l-4.2 3.2M12 18.5l4.2 3.2M12 18.5v3.4'),
+    unison: C(8, 12, 5.2) + C(12, 12, 5.2) + C(16, 12, 5.2),
+    canon: P('M5 12a7 7 0 0 1 12-5M19 12a7 7 0 0 1-12 5') + P('M17 3v4h-4M7 21v-4h4'),
+    lyre: P('M7 3.5c-3.2 4.5-3 10.5 2.2 13.5M17 3.5c3.2 4.5 3 10.5-2.2 13.5') + L(5.6, 6.5, 18.4, 6.5) + L(10, 6.5, 10, 17) + L(12, 6.5, 12, 17) + L(14, 6.5, 14, 17) + P('M8 20.5h8M9 17h6'),
+    resonance: C(5.5, 12, 2, 1) + P('M9.5 8.2a5.5 5.5 0 0 1 0 7.6M13 5.3a9.5 9.5 0 0 1 0 13.4M16.6 2.6a13.5 13.5 0 0 1 0 18.8'),
+    hexagram: P('M12 2.8l8.2 14H3.8z') + P('M12 21.2l-8.2-14h16.4z'),
+    obsession: C(10, 10, 6.5) + L(14.8, 14.8, 20.5, 20.5) + TX('7', 10, 13.4, 10),
+    leaf: P('M4.5 19.5C4.5 9.5 10.5 4 20 4c0 9.5-5.5 15.5-15.5 15.5z') + P('M4.5 19.5L14 10'),
+    nine: R(3, 5, 18, 14, 3) + TX('IX', 12, 16.2, 10.5),
+    anvil: P('M2.5 7.5h14c0 2.6 2 4 5 4.2v1.3h-5l-1.6 3h1.6v3.5H7.5V16h1.6L7.5 13c-3.2 0-5-2.2-5-5.5z'),
+    scribe: R(3.5, 6, 10, 14, 1.5) + L(6, 10, 11, 10) + L(6, 13, 11, 13) + L(6, 16, 9, 16) + P('M21 2.5l-6.2 8.8-1.2 3.3 3.1-1.5L22.6 4z'),
+    magnet: P('M5.5 3.5v8.5a6.5 6.5 0 0 0 13 0V3.5h-4.2V12a2.3 2.3 0 0 1-4.6 0V3.5z') + L(5.5, 7.5, 9.7, 7.5) + L(14.3, 7.5, 18.5, 7.5),
+    palimpsest: P('M6 2.5h9.5l3.5 3.5v15.5H6z') + L(9, 8, 16, 8) + L(9, 11.5, 16, 11.5) + P('M9 15h7', 0).replace('/>', ' stroke-dasharray="1.6 1.8"/>') + L(9, 18.5, 13, 18.5),
+    constel: C(4.5, 17.5, 1.5, 1) + C(10, 10, 1.5, 1) + C(15.5, 13.5, 1.5, 1) + C(19.5, 5, 1.5, 1) + C(8, 4, 1.2, 1) + P('M4.5 17.5L10 10l5.5 3.5L19.5 5M10 10L8 4'),
+    baton: L(4, 20, 17, 7) + C(4, 20, 1.8, 1) + P('M19 3.5v6.5') + C(17.6, 10.2, 1.5, 1) + P('M19 3.5c1 .6 2 1.6 2 3'),
+    scepter: C(12, 5.5, 3) + L(12, 8.5, 12, 21) + P('M9 21h6M9.5 11h5'),
+    diploma: R(2.5, 4.5, 15, 11, 1.5) + L(5.5, 8, 14.5, 8) + L(5.5, 11, 11, 11) + C(17.5, 15, 3) + P('M15.8 17.6L14.5 22l3-1.4 3 1.4-1.3-4.4'),
+    enneagram: C(12, 12, 9.5) + P(ennea(12, 12, 9.5)),
+    chalice: P('M5.5 3h13c0 6.2-3 9.5-6.5 9.5S5.5 9.2 5.5 3z') + L(12, 12.5, 12, 18) + P('M7.5 21.5h9l-1.6-3.5H9.1z'),
+    sprout: P('M12 21.5v-9.5') + P('M12 12C12 7.2 8.4 5 3.8 5c0 4.4 3.2 7 8.2 7z') + P('M12 14.5c0-4.6 3.4-7.5 8.2-7.5 0 4.5-3.4 7.5-8.2 7.5z'),
+    sword: L(4.5, 19.5, 17, 7) + P('M17 7l3.5-4-4 3.5') + L(6.8, 13.2, 10.8, 17.2) + L(3, 21, 5, 19),
+    amber: P('M12 2.8c4.3 5 6.4 8.3 6.4 11.4a6.4 6.4 0 0 1-12.8 0c0-3.1 2.1-6.4 6.4-11.4z') + C(12, 14.6, 1.6, 1) + P('M10 12.6l4 4M14 12.6l-4 4'),
+    sealred: P(star(12, 12, 9.5, 8, 14)) + C(12, 12, 4.2) + P('M10.3 12h3.4M12 10.3v3.4'),
+    medal: C(12, 15, 6) + P('M8 3l4 6 4-6') + P(star(12, 15, 3.4, 1.5, 5)),
   };
 
   // Planètes des Astres : dessins colorés
@@ -2246,6 +2671,9 @@ N.VERSION = '1.3.1';
     iuppiter: `<circle cx="12" cy="12" r="8.5" fill="#e6b98a"/><path d="M4 9h16M3.6 12h16.8M4.3 15h15.4" stroke="#b97a4a" stroke-width="1.3"/><ellipse cx="15" cy="14.5" rx="2" ry="1.2" fill="#c0503a"/>`,
     saturnus: `<ellipse cx="12" cy="12" rx="11" ry="3.6" transform="rotate(-18 12 12)" stroke="#e8cf92" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="5.6" fill="#e8cf92"/><path d="M7 11h10" stroke="#c9a85e" stroke-width="1.2"/>`,
     firmamentum: `<path d="${star(6, 7, 3, 1.2, 5)}" fill="#bfe9ff"/><path d="${star(17, 6, 2.4, 1, 5)}" fill="#bfe9ff"/><path d="${star(12, 14, 4, 1.6, 5)}" fill="#ffffff"/><path d="${star(5, 18, 2, .8, 5)}" fill="#bfe9ff"/><path d="${star(19, 17, 2.2, .9, 5)}" fill="#bfe9ff"/>`,
+    vesta: `<circle cx="12" cy="12" r="6.8" fill="#cdbfe0"/><circle cx="9.6" cy="10.2" r="1.5" fill="#a796c2"/><circle cx="14.2" cy="14.4" r="2" fill="#a796c2"/><path d="M6 15c3 1.5 8 1.5 12-1" stroke="#efe6ff" stroke-width="1" fill="none"/>`,
+    pallas: `<path d="M6 10.5c1-4 5-6 8.5-5s5.5 4.5 4 8.5-5.5 6-9 4.5S5 14.5 6 10.5z" fill="#9fb4c8"/><circle cx="10" cy="10.5" r="1.4" fill="#7b8fa6"/><circle cx="14.5" cy="14" r="1.8" fill="#7b8fa6"/>`,
+    ceres: `<circle cx="12" cy="12" r="7.2" fill="#a89a8a"/><circle cx="9.5" cy="9.8" r="1.6" fill="#8a7c6c"/><circle cx="15" cy="13.2" r="1.3" fill="#fff6dc"/><circle cx="11" cy="15.6" r="1.8" fill="#8a7c6c"/>`,
     primum: `<circle cx="12" cy="12" r="10" stroke="#ffe9a8" stroke-width="1.2" fill="none"/><circle cx="12" cy="12" r="7" stroke="#ffd36b" stroke-width="1.2" fill="none"/><circle cx="12" cy="12" r="4" stroke="#ffb84a" stroke-width="1.2" fill="none"/><circle cx="12" cy="12" r="1.8" fill="#fff"/>`,
   };
 
@@ -2739,7 +3167,11 @@ void main(){
   const DEF = () => ({
     v: 1,
     seen: { tal: {}, arc: {}, ast: {}, ecl: {}, rel: {}, boss: {}, pre: {}, intel: {} },
-    stats: { runs: 0, wins: 0, bestAnte: 1, bestScore: 0, bestFig: null, plen: 0, astres: 0, arcanes: 0, mistakes: 0, plays: 0, units: 0, relics: 0 },
+    stats: { runs: 0, wins: 0, bestAnte: 1, bestScore: 0, bestFig: null, plen: 0, astres: 0, arcanes: 0, mistakes: 0, plays: 0, units: 0, relics: 0,
+      blinds: 0, bosses: 0, accords: 0, maxLvl: 1, maxSame: 5, minBag: 45, maxBag: 45, maxEnh: 0, legend: 0, bestMoney: 0, oneHand: 0, lastHand: 0, cleanBoss: 0, chalRuns: 0 },
+    figs: {},
+    ach: {},
+    chal: {},
     maxStake: 0,
     deckWins: {},
     settings: { music: 0.5, sfx: 0.8, speed: 1, fx: 'full', haptics: true, assist: true, autoNotes: false, playback: false, talk: 'all' },
@@ -2758,6 +3190,9 @@ void main(){
     let d = null;
     try { d = JSON.parse(ls.get(K_PROF) || 'null'); } catch (e) {}
     P.data = merge(DEF(), d || {});
+    // succès déjà mérités par la progression existante : débloqués sans annonce, résumés une fois par l'interface
+    const retro = P.check(true);
+    if (retro.length && d) P.retro = (P.retro || 0) + retro.length;
   };
   P.save = function (now) {
     clearTimeout(saveT);
@@ -2768,20 +3203,87 @@ void main(){
     const s = P.data.seen[kind];
     if (s && !s[id]) { s[id] = 1; P.save(); }
   };
-  P.event = function (k, v) {
+  P.event = function (k, v, run) {
     const st = P.data.stats;
-    if (k === 'play') { st.plays++; st.units += v.units; if (v.score > st.bestScore) { st.bestScore = v.score; st.bestFig = v.fk; } }
+    if (k === 'play') {
+      st.plays++; st.units += v.units;
+      if (v.score > st.bestScore) { st.bestScore = v.score; st.bestFig = v.fk; }
+      P.data.figs[v.fk] = (P.data.figs[v.fk] || 0) + 1;
+      if (N.FIG_BY[v.fk] && N.FIG_BY[v.fk].acc) st.accords = (st.accords || 0) + 1;
+      st.maxLvl = Math.max(st.maxLvl || 1, v.lvl || 1);
+    }
     else if (k === 'plen') st.plen++;
     else if (k === 'ante') st.bestAnte = Math.max(st.bestAnte, v + 1);
     else if (k === 'use') { if (v === 'ast') st.astres++; if (v === 'arc') st.arcanes++; }
     else if (k === 'mistake') st.mistakes++;
     else if (k === 'relic') st.relics++;
+    else if (k === 'blindWon') {
+      st.blinds = (st.blinds || 0) + 1;
+      if (v.plays === 1) st.oneHand = (st.oneHand || 0) + 1;
+      if (v.kind === 'boss') {
+        st.bosses = (st.bosses || 0) + 1;
+        if (v.playsLeft === 0) st.lastHand = (st.lastHand || 0) + 1;
+        if (!v.mistakes) st.cleanBoss = (st.cleanBoss || 0) + 1;
+      }
+    }
+    if (run) P.sample(run);
+    P.check();
     P.save();
   };
+  // Relevés sur la partie en cours (sac, argent, talismans, niveaux) pour les succès
+  P.sample = function (run) {
+    const st = P.data.stats;
+    if (!run || !run.tiles) return;
+    const n = run.tiles.length;
+    const cnt = new Array(10).fill(0);
+    let enh = 0;
+    for (const t of run.tiles) { if (t.enh !== 'cam') cnt[t.d]++; if (t.enh) enh++; }
+    st.maxSame = Math.max(st.maxSame || 0, ...cnt);
+    st.minBag = Math.min(st.minBag == null ? 99 : st.minBag, n);
+    st.maxBag = Math.max(st.maxBag || 0, n);
+    st.maxEnh = Math.max(st.maxEnh || 0, enh);
+    st.bestMoney = Math.max(st.bestMoney || 0, run.money || 0);
+    if (run.tals && run.tals.some((s) => N.TAL_BY[s.id] && N.TAL_BY[s.id].r === 4)) st.legend = (st.legend || 0) + 1;
+    if (run.figs) for (const k in run.figs) st.maxLvl = Math.max(st.maxLvl || 1, run.figs[k].lvl || 1);
+  };
+  // Succès : vérifiés après chaque événement ; les nouveaux attendent d'être annoncés par l'interface
+  P.newAch = [];
+  P.check = function (silent) {
+    if (!N.ACH) return [];
+    const got = [];
+    for (const a of N.ACH) {
+      if (P.data.ach[a.id]) continue;
+      let ok = false;
+      try { ok = !!a.test(); } catch (e) { ok = false; }
+      if (ok) { P.data.ach[a.id] = Date.now(); got.push(a); }
+    }
+    if (got.length) { if (!silent) P.newAch.push(...got); P.save(); }
+    return got;
+  };
+  P.takeAch = function () { const a = P.newAch.slice(); P.newAch = []; return a; };
+  P.achCount = () => (N.ACH || []).filter((a) => P.data.ach[a.id]).length;
+  P.chalDone = () => Object.values(P.data.chal || {}).filter((x) => x && x.done).length;
+  P.chalUnlocked = (id) => { const c = N.CHAL_BY && N.CHAL_BY[id]; return !!c && (c.req || 0) <= P.chalDone(); };
   P.unlocks = function () { return N.DECKS.filter((d) => P.deckUnlocked(d.id)).map((d) => d.id); };
   P.runEnd = function (run, won) {
     const before = P.unlocks(), stakeBefore = P.data.maxStake;
     const st = P.data.stats;
+    if (run.chal) {
+      // défi : n'avance ni les veilles ni les coffrets, mais compte pour les succès
+      const chBefore = N.CHAL.filter((c) => P.chalUnlocked(c.id)).map((c) => c.id);
+      const rec = P.data.chal[run.chal] || { best: 0, tries: 0 };
+      rec.tries = (rec.tries || 0) + 1;
+      rec.best = Math.max(rec.best || 0, won ? N.CHAL_BY[run.chal].goal : run.ante);
+      if (won && !rec.done) rec.done = Date.now();
+      P.data.chal[run.chal] = rec;
+      st.chalRuns = (st.chalRuns || 0) + 1;
+      st.bestAnte = Math.max(st.bestAnte, Math.min(run.ante, 9));
+      P.sample(run);
+      P.check();
+      P.save(true);
+      P.fresh = N.CHAL.filter((c) => P.chalUnlocked(c.id) && !chBefore.includes(c.id)).map((c) => 'Défi « ' + c.n + ' »');
+      return P.fresh;
+    }
     st.runs++;
     st.bestAnte = Math.max(st.bestAnte, run.ante);
     if (won) {
@@ -2789,6 +3291,8 @@ void main(){
       P.data.deckWins[run.deck] = Math.max(P.data.deckWins[run.deck] || 0, run.stake + 1);
       P.data.maxStake = Math.min(N.STAKES.length - 1, Math.max(P.data.maxStake, run.stake + 1));
     }
+    P.sample(run);
+    P.check();
     P.save(true);
     const after = P.unlocks();
     P.fresh = after.filter((id) => !before.includes(id)).map((id) => N.DECK_BY[id].n);
@@ -2815,7 +3319,7 @@ void main(){
       try {
         const r = JSON.parse(ls.get(K_RUN) || 'null');
         if (!r || r.v !== 1 || !r.tiles || !r.blinds) return null;
-        return r;
+        return N.E && N.E.migrate ? N.E.migrate(r) : r;
       } catch (e) { return null; }
     },
     clearRun() { ls.del(K_RUN); },
@@ -2913,7 +3417,7 @@ void main(){
     const t = h('div.toast' + (kind ? '.' + kind : ''), { html: U.rich(text) });
     box.append(t);
     while (box.children.length > 3) box.firstChild.remove();
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, kind === 'long' ? 3800 : 2300);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, kind === 'long' || kind === 'ach' ? 3800 : 2300);
   };
 
   // ───── Feuilles et modales
@@ -2994,7 +3498,7 @@ void main(){
   };
   U.tileDesc = function (t) {
     const p = [];
-    if (t.enh) p.push('<k>' + N.ENH[t.enh].n + '</k> : ' + N.ENH[t.enh].d);
+    if (t.enh) p.push('<k>' + N.ENH[t.enh].n + '</k> : ' + N.enhDesc(t.enh, t));
     if (t.ed) p.push('<k>' + N.EDS[t.ed].n + '</k> : ' + N.EDS[t.ed].d);
     if (t.seal) p.push('<k>' + N.SEALS[t.seal].n + '</k> : ' + N.SEALS[t.seal].d);
     return p.join(' · ');
@@ -3020,7 +3524,7 @@ void main(){
   U.consCard = function (c) {
     const def = N.CONS_BY[c.kind][c.id];
     const el = h('div.card.' + c.kind, { 'data-uid': c.uid || '' });
-    if (c.kind === 'arc') el.innerHTML = `<div class="num">${N.roman(def.num)}</div><div class="ic">${N.icon(def.icon)}</div><div class="nm">${N.esc(def.n)}</div>`;
+    if (c.kind === 'arc') el.innerHTML = `<div class="num">${def.mark || N.roman(def.num)}</div><div class="ic">${N.icon(def.icon)}</div><div class="nm">${N.esc(def.n)}</div>`;
     else el.innerHTML = `<div class="ic">${N.icon(def.icon)}</div><div class="nm">${N.esc(def.n)}</div>`;
     return el;
   };
@@ -3604,15 +4108,16 @@ void main(){
     if (!B || run.phase !== 'blind') return;
     const pv = E.preview(run);
     const mx = E.maxPlace(run);
-    if (pv) U.setFig(N.FIG_BY[pv.fk].n + ' (' + B.pend.length + '/' + mx + ')', pv.lvl, pv.C, pv.M, false, pv.fk);
+    if (pv) U.setFig(N.figLabel(pv.fk, pv.accD) + ' (' + B.pend.length + '/' + mx + ')', pv.lvl, pv.C, pv.M, false, pv.fk);
     else U.setFig('Pose jusqu’à ' + mx + ' tuiles', 0, 0, 0, true);
-    // cases dorées : tout ce que le coup en préparation va compléter
+    // cases dorées : tout ce que le coup en préparation va compléter ; anneau : les tuiles de l'accord (Trio et plus)
     const will = new Set();
+    const acc = (pv && pv.accCells) || new Set();
     if (pv) {
       if (pv.full) for (let i = 0; i < 81; i++) will.add(i);
       else pv.units.forEach((u) => S.UNITS[u].forEach((i) => will.add(i)));
     }
-    for (let i = 0; i < 81; i++) if (U.cells[i]) U.cells[i].classList.toggle('will', will.has(i));
+    for (let i = 0; i < 81; i++) if (U.cells[i]) { U.cells[i].classList.toggle('will', will.has(i)); U.cells[i].classList.toggle('accw', acc.has(i)); }
   };
 
   // ───── Main du joueur
@@ -3948,7 +4453,7 @@ void main(){
       i++;
       switch (e.t) {
         case 'fig': {
-          U.setFig(N.FIG_BY[e.fk].n, e.lvl, e.C, e.M, false, e.fk);
+          U.setFig(N.figLabel(e.fk, e.accD), e.lvl, e.C, e.M, false, e.fk);
           [R.figname, R.fig2].forEach((x) => { if (x) { x.classList.remove('figpop'); void x.offsetWidth; x.classList.add('figpop'); } });
           U.sfx('card');
           await U.wait(U.fast ? 10 : base * 2.2);
@@ -4040,7 +4545,7 @@ void main(){
           await U.wait(350);
           U.buildBoardFresh();
           R.board.style.opacity = '1';
-          U.toast('<k>Plénitude !</k> Une nouvelle grille apparaît.', 'good');
+          U.toast(e.stuck ? 'Plus aucune de tes tuiles ne trouve sa place : <k>nouvelle grille</k>.' : '<k>Plénitude !</k> Une nouvelle grille apparaît.', e.stuck ? 'long' : 'good');
           break;
         }
         case 'erase': U.paintBoard(); N.FX.burstEl(U.cells[e.cell], { n: 10, color: 'chips', speed: 2, life: 30 }); U.popEl(U.cells[e.cell], 'Effacée', 'n'); await U.wait(base * 2); break;
@@ -4109,6 +4614,7 @@ void main(){
         case 'addtile': U.toast('Tuile ajoutée au coffret.'); break;
         case 'taldestroy': U.toast('Un talisman s’est brisé.', 'bad'); break;
         case 'reshuffle': U.toast('La pioche se reconstitue.'); break;
+        case 'newgrid': if (U.run && U.run.phase === 'blind') { U.buildBoardFresh(); U.toast('Plus aucune de tes tuiles ne trouve sa place : <k>nouvelle grille</k>.', 'long'); } break;
         default: break;
       }
     }
@@ -4176,12 +4682,13 @@ void main(){
   U.startTimer = function () {
     U.stopTimer();
     const run = U.run;
-    if (!run || run.phase !== 'blind' || E.boss(run) !== 'horloge') return;
-    TM.left = 40;
+    const secs = E.timer(run);
+    if (!secs) return;
+    TM.left = TM.max = secs;
     TM.el = h('div.timer');
     R.boardWrap.append(TM.el);
     const draw = () => {
-      const k = TM.left / 40;
+      const k = TM.left / TM.max;
       TM.el.innerHTML = `<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" stroke="rgba(0,0,0,.5)" fill="rgba(5,9,40,.9)"/><circle cx="22" cy="22" r="19" stroke="${k < 0.25 ? '#ff4a36' : '#e9c46a'}" stroke-dasharray="${(119.4 * k).toFixed(1)} 200" transform="rotate(-90 22 22)"/><text x="22" y="27" text-anchor="middle">${Math.ceil(TM.left)}</text></svg>`;
     };
     draw();
@@ -4200,7 +4707,7 @@ void main(){
     const res = E.forfeit(run);
     if (!res.ok) return;
     U.busy = true;
-    if (res.timeout) { U.toast('Temps écoulé ! Une main est perdue.', 'bad'); U.sfx('err'); }
+    if (res.timeout) { U.toast('Temps écoulé ! Une main est perdue.', 'bad'); U.sfx('err'); if (res.ev.some((e) => e.t === 'newgrid')) U.buildBoardFresh(); }
     else await U.animatePlay(res.ev, prev, target);
     U.busy = false;
     U.afterAction(res);
@@ -4280,8 +4787,10 @@ void main(){
         const st = run.stats;
         const kv = h('div.stats');
         const add = (v, l) => kv.append(h('div.stat', null, [h('b', { text: v }), h('span', { text: l })]));
+        const ch = E.chal(run);
+        if (ch) body.append(h('div.chalbox', null, [h('b', { text: 'Défi : ' + ch.n }), h('ul', null, ch.rules.map((r) => h('li', { html: U.rich(r) }))), h('small', { text: 'Objectif : vaincre le Gardien de la Sphère ' + N.roman(ch.goal) + '.' })]));
         add(run.seed, 'Graine');
-        add(N.STAKES[run.stake].n, 'Veille');
+        if (!ch) add(N.STAKES[run.stake].n, 'Veille');
         add(N.DECK_BY[run.deck].n.replace('Coffret ', ''), 'Coffret');
         add(N.fmt(st.best), 'Meilleure main');
         add(st.plays, 'Mains jouées');
@@ -4538,6 +5047,10 @@ void main(){
     tri: { r: [4], c: [4], b: [4] },
     con: { r: [1, 7], c: [1, 7] },
     ple: { all: true },
+    // accords : le même chiffre, chacun dans sa rangée, sa colonne et son carré
+    tio: { a: [RC(1, 1), RC(4, 7), RC(7, 4)] },
+    qua: { a: [RC(0, 2), RC(3, 7), RC(5, 4), RC(8, 0)] },
+    qui: { a: [RC(0, 4), RC(2, 1), RC(4, 7), RC(6, 3), RC(8, 8)] },
   };
   N.figPicto = function (fk, px) {
     const ex = N.FIG_EX[fk] || {};
@@ -4547,10 +5060,12 @@ void main(){
     (ex.c || []).forEach((c) => { for (let r = 0; r < 9; r++) on.add(RC(r, c)); });
     (ex.b || []).forEach((b) => { const r0 = Math.floor(b / 3) * 3, c0 = (b % 3) * 3; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) on.add(RC(r0 + r, c0 + c)); });
     const dots = new Set(ex.p || []);
+    const acc = new Set(ex.a || []);
     let s = '<svg class="picto" viewBox="0 0 92 92" width="' + px + '" height="' + px + '" aria-hidden="true"><rect class="pg" x="1" y="1" width="90" height="90" rx="7"/>';
     for (let i = 0; i < 81; i++) {
       const x = 1 + (i % 9) * 10, y = 1 + Math.floor(i / 9) * 10;
       if (on.has(i)) s += '<rect class="pon" x="' + (x + 1) + '" y="' + (y + 1) + '" width="8" height="8" rx="1.6"/>';
+      else if (acc.has(i)) s += '<circle class="pacc" cx="' + (x + 5) + '" cy="' + (y + 5) + '" r="3.8"/>';
       else if (dots.has(i)) s += '<rect class="pdot" x="' + (x + 1.5) + '" y="' + (y + 1.5) + '" width="7" height="7" rx="1.6"/>';
       else s += '<rect class="poff" x="' + (x + 3.5) + '" y="' + (y + 3.5) + '" width="3" height="3" rx="1"/>';
     }
@@ -4579,7 +5094,7 @@ void main(){
     return list;
   };
   U.figIntro = function () {
-    return h('p.figintro', { html: U.rich('Une <k>figure</k>, c’est ce que tu complètes en <k>un seul coup</k> : des <k>lignes</k> (rangées ou colonnes) et des <k>carrés</k> 3×3. Plus tu en complètes à la fois, plus elle rapporte. Elle donne des <c>Chips</c> et un <m>Mult</m> de base ; les Astres la font monter de niveau.') });
+    return h('p.figintro', { html: U.rich('Une <k>figure</k>, c’est ce que tu réalises en <k>un seul coup</k>. Soit tu complètes des <k>lignes</k> (rangées ou colonnes) et des <k>carrés</k> 3×3 : plus il y en a à la fois, plus elle rapporte. Soit tu poses plusieurs tuiles du <k>même chiffre</k> (Trio, Quatuor, Quintette) : chacune va dans sa propre rangée, sa colonne et son carré. Si un coup réussit les deux, la figure la plus forte compte. Elle donne des <c>Chips</c> et un <m>Mult</m> de base ; les Astres la font monter de niveau.') });
   };
   U.openFigures = function (hl) {
     const body = h('div.mb');
@@ -4642,7 +5157,8 @@ void main(){
     for (const [key, v] of cnt) {
       const [kind, id] = key.split(':');
       const def = kind === 'enh' ? N.ENH[id] : kind === 'seal' ? N.SEALS[id] : N.EDS[id];
-      sp.append(h('div.trow', null, [U.tileEl(v.sample), h('div', null, [h('b', { text: def.n + '  ×' + v.n }), h('span', { html: U.rich(def.d) })])]));
+      const dd = kind === 'enh' ? N.enhDesc(id, id === 'amb' ? null : v.sample) : def.d;
+      sp.append(h('div.trow', null, [U.tileEl(v.sample), h('div', null, [h('b', { text: def.n + '  ×' + v.n }), h('span', { html: U.rich(dd) })])]));
     }
     if (cnt.size) wrap.append(sp);
     return wrap;
@@ -4661,6 +5177,9 @@ void main(){
     { fk: 'blo', title: 'Le carré', T: [RC(0, 6), RC(1, 8), RC(2, 7)], goals: [20],
       say: 'Un carré 3×3 rempli compte aussi. <k>Complète le carré doré</k>, puis joue.',
       win: '<k>Carré !</k> Une ligne ou un carré : une seule unité complétée en un coup.' },
+    { fk: 'tio', title: 'Le trio', acc: 3, goals: [],
+      say: 'Trois tuiles du <k>même chiffre</k> posées dans une seule main forment un <k>Trio</k>, même sans rien compléter. Comme au sudoku, chacune va dans sa propre rangée, sa colonne et son carré. <k>Pose tes trois {d} sur les cases dorées</k>, puis joue.',
+      win: '<k>Trio !</k> Plus ton sac contient d’un même chiffre, plus ces figures reviennent : <k>Quatuor</k> pour 4 tuiles, <k>Quintette</k> pour 5. La grille s’adapte à ton sac et laisse plus de cases vides pour tes chiffres nombreux.' },
     { fk: 'cro', title: 'La croix', T: [RC(1, 2), RC(6, 2), RC(6, 7)], goals: [6, 11],
       say: 'Complète <k>en un seul coup</k> la rangée et la colonne dorées. Elles se croisent sur une case.',
       win: '<k>Croix !</k> Deux unités d’un coup : la figure vaut bien plus qu’une Ligne.' },
@@ -4676,10 +5195,17 @@ void main(){
   function lessonGrid(run, L) {
     const pz = S.puzzle(E.R(run), { givens: 32, level: 1 });
     const sol = pz.sol;
+    // leçon d'accord : les cases d'un même chiffre dans trois carrés en diagonale
+    let Tl = L.T;
+    if (L.acc) {
+      const d = 1 + E.R(run).int(9);
+      Tl = [0, 4, 8].map((b) => S.UNITS[18 + b].find((i) => sol[i] === d));
+      run.lesson.d = d;
+    }
     const goalCells = new Set();
     const goalUnits = L.goals === 'all' ? [] : L.goals;
     goalUnits.forEach((u) => S.UNITS[u].forEach((i) => goalCells.add(i)));
-    const T = new Set(L.T);
+    const T = new Set(Tl);
     const val = sol.slice();
     if (L.goals !== 'all') {
       for (let i = 0; i < 81; i++) if (!pz.puz[i] && !goalCells.has(i)) val[i] = 0;
@@ -4693,7 +5219,7 @@ void main(){
     }
     T.forEach((i) => (val[i] = 0));
     const g = { puz: val.slice(), sol, val, own: new Array(81).fill(0), rev: new Array(81).fill(0), hid: new Array(81).fill(0), notes: new Array(81).fill(0), rot: 0 };
-    return { g, goal: L.goals === 'all' ? new Set(Array.from({ length: 81 }, (_, i) => i)) : goalCells };
+    return { g, T: Tl, goal: L.goals === 'all' ? new Set(Array.from({ length: 81 }, (_, i) => i)) : L.acc ? new Set(Tl) : goalCells };
   }
   function lessonSetup(run, i) {
     const L = U.LESSONS[i];
@@ -4704,7 +5230,7 @@ void main(){
     run.blinds.forEach((b, k) => (b.st = k ? 'up' : 'next'));
     E.selectBlind(run);
     const B = run.B;
-    const { g, goal } = lessonGrid(run, L);
+    const { g, goal, T } = lessonGrid(run, L);
     B.grid = g;
     B.target = 1e9;
     B.plays = 9;
@@ -4712,7 +5238,7 @@ void main(){
     B.pend = [];
     B.disc = [];
     // main : exactement les chiffres utiles + deux intrus
-    const need = L.T.map((c) => g.sol[c]);
+    const need = T.map((c) => g.sol[c]);
     const used = new Set();
     const pick = (d) => { const t = run.tiles.find((x) => x.d === d && !x.enh && !used.has(x.uid)); if (t) used.add(t.uid); return t && t.uid; };
     const hand = need.map(pick);
@@ -4725,8 +5251,8 @@ void main(){
   }
   U.askLessons = function () {
     const body = h('div.mb', null, [
-      h('p', { html: U.rich('Cinq petites leçons sur une vraie grille pour apprendre les figures : <k>Ligne</k>, <k>Carré</k>, <k>Croix</k>, <k>Triple</k> et <k>Plénitude</k>. Environ deux minutes. Ta partie en cours n’est pas touchée.') }),
-      h('div.figlist.mini', null, ['lig', 'blo', 'cro', 'tri', 'ple'].map((k) => h('div.fig', null, [h('div.fp', { html: N.figPicto(k, 40) }), h('div.ft', null, h('div.fn', null, h('b', { text: N.FIG_BY[k].n })))]))),
+      h('p', { html: U.rich('Six petites leçons sur une vraie grille pour apprendre les figures : <k>Ligne</k>, <k>Carré</k>, <k>Trio</k>, <k>Croix</k>, <k>Triple</k> et <k>Plénitude</k>. Environ deux minutes. Ta partie en cours n’est pas touchée.') }),
+      h('div.figlist.mini', null, ['lig', 'blo', 'tio', 'cro', 'tri', 'ple'].map((k) => h('div.fig', null, [h('div.fp', { html: N.figPicto(k, 40) }), h('div.ft', null, h('div.fn', null, h('b', { text: N.FIG_BY[k].n })))]))),
       h('div.menu', { style: { width: '100%', flexDirection: 'row', marginTop: '12px' } }, [
         h('button.btn.ghost', { text: 'Plus tard', style: { flex: 1 }, on: { click: () => U.closeModal() } }),
         h('button.btn.gold', { text: 'Commencer', style: { flex: 1.4 }, on: { click: () => { U.closeModal(true); U.startLessons(0); } } }),
@@ -4760,7 +5286,7 @@ void main(){
       h('div', null, [h('div.lk', { text: 'Leçon ' + (run.lesson.i + 1) + ' sur ' + n }), h('div.lt', { text: L.title })]),
       h('button.icon-btn', { 'aria-label': 'Quitter les leçons', html: N.icon('close'), on: { click: () => U.endLessons() } }),
     ]);
-    const txt = state === 'win' ? L.win : state === 'miss' ? run.lesson.miss : L.say;
+    const txt = (state === 'win' ? L.win : state === 'miss' ? run.lesson.miss : L.say).replace('{d}', run.lesson.d || '');
     const acts = h('div.la');
     if (state === 'win') {
       if (!last) acts.append(h('button.btn.gold.small', { text: 'Leçon suivante', on: { click: () => U.lessonGo(run.lesson.i + 1) } }));
@@ -4855,7 +5381,7 @@ void main(){
     const wrap = h('div.selectp');
     const glyph = N.SPHERE_GLYPHS[(run.ante - 1) % 9];
     wrap.append(h('div.selh', null, [
-      h('div.kick', { text: run.ante <= 9 ? 'Sphère ' + N.roman(run.ante) + ' sur IX' : 'Mode infini · Sphère ' + run.ante }),
+      h('div.kick', { text: E.chal(run) ? 'Défi · Sphère ' + N.roman(run.ante) + ' sur ' + N.roman(E.goalAnte(run)) : run.ante <= 9 ? 'Sphère ' + N.roman(run.ante) + ' sur IX' : 'Mode infini · Sphère ' + run.ante }),
       h('h3', null, [h('span.gl', { text: glyph }), document.createTextNode(E.sphereName(run.ante))]),
       h('p', { text: run.ante <= 9 ? 'Vaincs les trois épreuves pour t’élever vers la sphère suivante.' : 'Jusqu’où monteras-tu ?' }),
     ]));
@@ -5127,19 +5653,21 @@ void main(){
     const st = run.stats;
     const ov = h('div.over' + (win ? '.win' : ''));
     let txt;
-    if (win) txt = 'Tu as traversé les neuf sphères jusqu’au Premier Mobile. Le ciel entier est à toi.';
+    const ch = E.chal(run);
+    if (win && ch) txt = 'Défi « ' + ch.n + ' » réussi : le Gardien de la Sphère ' + N.roman(ch.goal) + ' est tombé.';
+    else if (win) txt = 'Tu as traversé les neuf sphères jusqu’au Premier Mobile. Le ciel entier est à toi.';
     else if (abandoned) txt = 'Partie abandonnée à la Sphère ' + run.ante + '.';
     else { const bl = run.blinds[Math.min(run.bi, 2)]; txt = 'Vaincu par ' + (bl.kind === 'boss' ? N.BOSS_BY[bl.boss].n : 'la ' + E.blindName(run, run.bi).toLowerCase()) + ', Sphère ' + run.ante + (run.B ? ' (' + N.fmt(run.B.score) + ' / ' + N.fmt(run.B.target) + ')' : '') + '.'; }
     const stats = h('div.stats');
     const add = (v, l) => stats.append(h('div.stat', null, [h('b', { text: v }), h('span', { text: l })]));
     add(N.fmt(st.best), 'Meilleure main' + (st.bestFig ? ' (' + N.FIG_BY[st.bestFig].n + ')' : ''));
-    add(String(run.ante > 9 && !run.endless ? 9 : run.ante), 'Sphère atteinte');
+    add(String(run.won && !run.endless ? E.goalAnte(run) : run.ante), 'Sphère atteinte');
     add(st.units, 'Unités complétées');
     add(st.plen, 'Plénitudes');
     add(run.seed, 'Graine');
     add(Math.max(1, Math.round((Date.now() - (run.t0 || Date.now())) / 60000)) + ' min', 'Durée');
-    ov.append(h('h2', { text: win ? 'Victoire céleste !' : 'La chute' }), h('p', { text: txt }));
-    if (win) {
+    ov.append(h('h2', { text: win ? (ch ? 'Défi réussi !' : 'Victoire céleste !') : 'La chute' }), h('p', { text: txt }));
+    if (win && !ch) {
       const row = h('div.silenced');
       N.INTEL.forEach((P) => { const f = N.Face.make(P, 'min(34px, 7.6vw)'); f.off(); row.append(f.el); });
       ov.append(row, h('p.tx-i', { text: 'Les neuf Intelligences se sont tues.' }));
@@ -5156,7 +5684,11 @@ void main(){
     const fresh = N.Profile.fresh || [];
     if (fresh.length) { ov.append(h('p', { html: 'Débloqué : <b class="tx-k">' + fresh.map(N.esc).join(', ') + '</b>' })); N.Profile.fresh = []; }
     const menu = h('div.menu');
-    if (win) menu.append(h('button.btn.gold.wide', { text: 'Continuer en mode infini', on: { click: () => { ov.remove(); E.continueEndless(run); N.Audio.mood('shop'); N.FX.mood('shop'); U.refresh(); U.save(); } } }));
+    if (win && !ch) menu.append(h('button.btn.gold.wide', { text: 'Continuer en mode infini', on: { click: () => { ov.remove(); E.continueEndless(run); N.Audio.mood('shop'); N.FX.mood('shop'); U.refresh(); U.save(); } } }));
+    if (ch) {
+      if (win) N.Store.clearRun();
+      menu.append(h('button.btn.gold.wide', { text: win ? 'Choisir un autre défi' : 'Retenter le défi', on: { click: () => { ov.remove(); if (win) { U.showTitle(); U.openChallenges(); } else U.startChallenge(ch.id, true); } } }));
+    }
     menu.append(h('button.btn.red.wide', { text: 'Nouvelle partie', on: { click: () => { ov.remove(); if (win) N.Store.clearRun(); U.showSetup(); } } }));
     menu.append(h('button.btn.ghost.wide', { text: 'Menu principal', on: { click: () => { ov.remove(); U.showTitle(); } } }));
     ov.append(menu);
@@ -5198,15 +5730,45 @@ void main(){
       menu.append(h('button.btn.gold.wide', { text: lbl, on: { click: () => { U.sfx('open'); U.enterRun(saved); } } }));
     }
     menu.append(h('button.btn' + (saved ? '.ghost' : '.gold') + '.wide', { text: 'Nouvelle partie', on: { click: () => { U.sfx('button'); if (saved && saved.phase !== 'won') U.confirm('Nouvelle partie ?', 'La partie en cours sera abandonnée.', 'Recommencer', () => { N.Profile.runEnd(saved, false); N.Store.clearRun(); U.showSetup(); }); else U.showSetup(); } } }));
-    menu.append(h('button.btn.ghost.wide', { text: 'Cabinet des curiosités', on: { click: () => { U.sfx('button'); U.openCollection(); } } }));
+    const half = (label, icon, fn, extra) => h('button.btn.ghost.half', { on: { click: () => { U.sfx('button'); fn(); } } }, [h('span.bic', { html: N.icon(icon) }), h('span', { text: label }), extra || null]);
+    const nAch = N.Profile.achCount(), nDef = N.Profile.chalDone();
+    menu.append(h('div.menu2', null, [
+      half('Défis', 'target', () => U.openChallenges(), h('small.bn', { text: nDef + '/' + N.CHAL.length })),
+      half('Succès', 'medal', () => U.openAchievements(), h('small.bn', { text: nAch + '/' + N.ACH.length })),
+      half('Cabinet', 'books', () => U.openCollection()),
+      half('Options', 'gear', () => U.openOptions()),
+    ]));
     menu.append(h('button.btn.ghost.wide', { text: 'Comment jouer', on: { click: () => { U.sfx('button'); U.openLearn(); } } }));
-    menu.append(h('button.btn.ghost.wide', { text: 'Options', on: { click: () => { U.sfx('button'); U.openOptions(); } } }));
     scr.append(logo, h('div.tagline', { text: 'Sudoku roguelike · Neuf sphères, neuf Intelligences à faire taire' }), menu);
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
     const foot = h('div.foot', { text: 'NOVEM v' + N.VERSION + (ios && !standalone ? ' · Pour l’installer : Partager → Sur l’écran d’accueil' : '') });
     scr.append(foot);
     stage.append(scr);
+    // succès mérités par la progression d'avant la mise à jour : un seul message
+    if (N.Profile.retro) { const k = N.Profile.retro; N.Profile.retro = 0; setTimeout(() => U.toast('<span class="achic">' + N.icon('medal', 'width="20" height="20"') + '</span><span><k>' + k + ' succès</k> débloqués grâce à ta progression. Retrouve-les dans <k>Succès</k>.</span>', 'ach'), 900); }
+    U.flushAch && U.flushAch();
+    // nouveautés de la version : une seule fois, pour les joueurs qui avaient déjà joué
+    const P = N.Profile.data;
+    if (P.news !== '1.4' && (P.stats.runs > 0 || P.stats.plays > 0)) { P.news = '1.4'; N.Profile.save(true); setTimeout(() => U.openNews(), 700); }
+    else if (P.news !== '1.4') { P.news = '1.4'; N.Profile.save(); }
+  };
+  U.openNews = function () {
+    const li = (t) => h('li', { html: U.rich(t) });
+    const body = h('div.mb', null, [
+      h('ul.newslist', null, [
+        li('<k>Trio, Quatuor, Quintette</k> : poser 3, 4 ou 5 tuiles du même chiffre dans une main forme une figure. Chacune va dans sa rangée, sa colonne et son carré, comme au sudoku.'),
+        li('<k>La grille s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle lui laisse de cases vides. Si plus aucune tuile ne trouve sa place, une nouvelle grille arrive.'),
+        li('<k>26 talismans</k>, <k>3 tuiles</k> (Miroir, Ambre, Bouture) et les <k>4 As</k> des Arcanes. Le talisman <k>Palimpseste</k> rend la Plénitude atteignable.'),
+        li('<k>12 défis</k> et <k>43 succès</k>, dans le menu principal.'),
+      ]),
+      h('p.tx-i', { text: 'Ta progression et ta partie en cours sont conservées.' }),
+      h('div.menu', { style: { width: '100%', flexDirection: 'row', marginTop: '8px' } }, [
+        h('button.btn.ghost', { text: 'Voir les défis', style: { flex: 1 }, on: { click: () => { U.closeModal(true); U.openChallenges(); } } }),
+        h('button.btn.gold', { text: 'Leçon du Trio', style: { flex: 1 }, on: { click: () => { U.closeModal(true); U.startLessons(2); } } }),
+      ]),
+    ]);
+    U.modal('Nouveautés de la v1.4', body);
   };
 
   // ───── Nouvelle partie
@@ -5442,6 +6004,9 @@ void main(){
         add(st.astres + ' / ' + st.arcanes, 'Astres / Arcanes utilisés');
         add(N.STAKES[P.maxStake].n, 'Veille débloquée');
         add(st.mistakes, 'Erreurs');
+        add((st.accords || 0), 'Trios, Quatuors, Quintettes');
+        add(N.Profile.chalDone() + ' / ' + N.CHAL.length, 'Défis réussis');
+        add(N.Profile.achCount() + ' / ' + N.ACH.length, 'Succès');
         body.append(g2);
         return;
       }
@@ -5469,14 +6034,117 @@ void main(){
     sec('Poser des tuiles', 'Ta main contient des tuiles numérotées. Touche une tuile puis une case vide de la grille, ou fais-la glisser. Le chiffre doit être celui de la solution du sudoku : une erreur coûte <k>une défausse</k>, et détruit la tuile si tu n’en as plus. Touche une tuile déjà posée pour la reprendre avant de jouer.', demo(T(3), T(5), T(7), T(9)));
     sec('Jouer une main', 'Pose jusqu’à <k>5 tuiles</k>, puis touche <k>Jouer</k>. Les tuiles posées marquent leur valeur en Chips. Chaque <k>rangée, colonne ou carré 3×3</k> que tu complètes fait marquer ses neuf cases, et une même case peut marquer plusieurs fois. Pendant que tu poses, les cases <k>dorées</k> montrent ce que ton coup va compléter.');
     sec('Les figures', 'Ce que tu complètes en <k>un seul coup</k> donne ta <k>figure</k>, avec ses Chips et son Mult de base. Plus tu complètes de lignes et de carrés à la fois, plus elle rapporte. Les Astres les font monter de niveau.', U.figList({ px: 48 }));
+    sec('Trio, Quatuor, Quintette', 'Poser plusieurs tuiles du <k>même chiffre</k> dans une seule main forme aussi une figure : <k>Trio</k> (3), <k>Quatuor</k> (4), <k>Quintette</k> (5). Comme au sudoku, elles vont chacune dans leur rangée, leur colonne et leur carré. La grille <k>s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle laisse de cases vides pour lui. Et si plus aucune de tes tuiles ne trouve sa place, une nouvelle grille arrive.');
     sec('Chips × Mult', 'Score d’une main = <c>Chips</c> × <m>Mult</m>. Les talismans ajoutent des Chips, du Mult (<m>+</m>) ou le multiplient (<x>×</x>) : c’est là que les scores explosent.');
     sec('Défausser', 'Sélectionne jusqu’à 5 tuiles et touche <k>Défausser</k> pour en piocher d’autres. Une tuile <k>morte</k> (son chiffre ne manque plus nulle part) se défausse gratuitement.');
-    sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque unité complétée qui la contient.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(9, null, 'rouge')));
+    sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque unité complétée qui la contient. Touche une tuile dans <k>Mes tuiles</k> pour lire son effet.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(3, 'mir'), T(6, 'amb'), T(2, 'bou'), T(9, null, 'rouge')));
     sec('Le Bazar céleste', 'Entre deux épreuves : <k>Talismans</k> (effets permanents, 5 emplacements), <k>Arcanes</k> (modifient les tuiles), <k>Astres</k> (montent une figure), <k>Éclipses</k> (puissantes et risquées), <k>Reliques</k> (bonus pour toute la partie) et <k>Paquets</k>.');
     sec('Argent', 'Chaque épreuve rapporte une récompense, <g>$1</g> par main restante et des intérêts : <g>$1</g> par tranche de <g>$5</g> possédée (5 au maximum).');
     sec('Gardiens et présages', 'Chaque troisième épreuve est un <k>Gardien</k> avec une malédiction. Tu peux passer une Petite ou une Grande épreuve pour obtenir un <k>Présage</k>, mais tu renonces à sa récompense.');
     sec('Astuces', 'Prépare des intersections : une seule tuile peut compléter à la fois une rangée, une colonne et un carré (Triple). Le crayon ✎ permet de noter des candidats. Touche un chiffre de la grille pour surligner tous ses semblables.');
     U.modal('Règles du jeu', body);
+  };
+})();
+
+/* NOVEM — v1.4 : écrans Défis et Succès, annonces des succès débloqués */
+(function () {
+  const U = N.UI, h = U.h, E = N.E;
+  const PR = () => N.Profile;
+
+  // ───── Annonce des succès : un bandeau doré par succès, l'un après l'autre
+  let achQ = Promise.resolve();
+  U.flushAch = function () {
+    const list = PR().takeAch ? PR().takeAch() : [];
+    for (const a of list) achQ = achQ.then(() => { U.achToast(a); return U.wait(1100); });
+  };
+  U.achToast = function (a) {
+    U.toast('<span class="achic">' + N.icon(a.icon, 'width="20" height="20"') + '</span><span>Succès débloqué : <k>' + N.esc(a.n) + '</k></span>', 'ach');
+    U.sfx('level');
+  };
+  // vérifie régulièrement : les succès débloqués par le moteur sont annoncés dès que l'écran est calme
+  setInterval(() => { if (!U.animating && PR().newAch && PR().newAch.length) U.flushAch(); }, 700);
+
+  // ───── Défis
+  const goalTxt = (c) => 'Objectif : vaincre le Gardien de la Sphère ' + N.roman(c.goal) + '.';
+  U.openChallenges = function () {
+    const P = PR().data;
+    const body = h('div.mb');
+    const done = PR().chalDone();
+    body.append(h('p.tx-i', { style: { marginTop: 0 }, html: U.rich('Des parties aux règles spéciales. Réussis-en pour débloquer les suivants. <k>' + done + ' / ' + N.CHAL.length + '</k> réussis.') }));
+    const list = h('div.chlist');
+    for (const c of N.CHAL) {
+      const rec = P.chal[c.id] || {};
+      const ok = PR().chalUnlocked(c.id);
+      const st = rec.done ? h('span.chst.done', { html: N.icon('check', 'width="16" height="16"') + ' Réussi' }) : ok ? (rec.tries ? h('span.chst', { text: 'Record : Sphère ' + N.roman(Math.max(1, rec.best || 1)) }) : h('span.chst', { text: 'Sphère ' + N.roman(c.goal) })) : h('span.chst.lock', { html: N.icon('lock', 'width="14" height="14"') + ' ' + (c.req || 0) + ' défis' });
+      const card = h('button.chal' + (rec.done ? '.done' : '') + (ok ? '' : '.locked'), null, [
+        h('div.chic', { html: N.icon(ok ? c.icon : 'lock') }),
+        h('div.cht', null, [h('b', { text: c.n }), h('small', { html: U.rich(ok ? c.rules[0] : 'Réussis ' + c.req + ' défi' + (c.req > 1 ? 's' : '') + ' pour le débloquer.') })]),
+        st,
+      ]);
+      card.addEventListener('click', () => { U.sfx('tick'); if (!ok) { U.toast('Réussis ' + c.req + ' défi' + (c.req > 1 ? 's' : '') + ' pour débloquer « ' + c.n + ' ».'); return; } U.openChallenge(c.id); });
+      list.append(card);
+    }
+    body.append(list);
+    U.modal('Défis', body);
+  };
+  U.openChallenge = function (id) {
+    const c = N.CHAL_BY[id];
+    const rec = PR().data.chal[id] || {};
+    const box = h('div', null, [
+      h('div.chhead', null, [h('div.chic.big', { html: N.icon(c.icon) }), h('h2', { text: c.n })]),
+      h('ul.chrules', null, c.rules.map((r) => h('li', { html: U.rich(r) }))),
+      h('p.chgoal', { text: goalTxt(c) }),
+      rec.done ? h('p.tx-k', { text: 'Déjà réussi. Tu peux le rejouer.' }) : rec.tries ? h('p.tx-i', { text: rec.tries + ' tentative' + (rec.tries > 1 ? 's' : '') + ', record : Sphère ' + N.roman(Math.max(1, rec.best || 1)) + '.' }) : null,
+      h('div.menu', { style: { width: '100%', marginTop: '10px' } }, [h('button.btn.red.wide', { text: 'Relever le défi', on: { click: () => U.startChallenge(id) } })]),
+    ]);
+    U.sheet(box);
+  };
+  U.startChallenge = function (id, noAsk) {
+    const saved = N.Store.loadRun();
+    const go = () => {
+      U.closeSheet(true);
+      U.closeModal(true);
+      const run = E.newRun({ chal: id });
+      N.Store.saveRun(run);
+      U.sfx('open');
+      U.enterRun(run);
+    };
+    if (!noAsk && saved && saved.phase !== 'won' && saved.phase !== 'over') {
+      U.closeSheet(true);
+      U.confirm('Relever le défi ?', 'La partie en cours sera abandonnée.', 'Relever', () => { N.Profile.runEnd(saved, false); N.Store.clearRun(); go(); });
+    } else go();
+  };
+
+  // ───── Succès
+  U.openAchievements = function () {
+    const P = PR().data;
+    const body = h('div.mb');
+    const n = PR().achCount(), tot = N.ACH.length;
+    body.append(h('div.achtop', null, [
+      h('div.achbar', null, h('i', { style: { width: ((100 * n) / tot).toFixed(1) + '%' } })),
+      h('span', { text: n + ' / ' + tot + ' succès débloqués' }),
+    ]));
+    for (const [cat, label] of N.ACH_CATS) {
+      const items = N.ACH.filter((a) => a.cat === cat);
+      const got = items.filter((a) => P.ach[a.id]).length;
+      body.append(h('div.lbl', { text: label + ' · ' + got + '/' + items.length }));
+      const list = h('div.achlist');
+      for (const a of items) {
+        const ok = !!P.ach[a.id];
+        let prog = null;
+        if (!ok && a.prog) {
+          let pr = null;
+          try { pr = a.prog(); } catch (e) {}
+          if (pr && pr[1] > 1) prog = h('div.achp', null, [h('i', { style: { width: ((100 * Math.min(pr[0], pr[1])) / pr[1]).toFixed(1) + '%' } }), h('span', { text: N.fmt(Math.min(pr[0], pr[1])) + ' / ' + N.fmt(pr[1]) })]);
+        }
+        list.append(h('div.ach' + (ok ? '.got' : ''), null, [
+          h('div.achmed', { html: N.icon(a.icon) }),
+          h('div.acht', null, [h('b', { text: a.n }), h('small', { text: a.d }), prog, ok ? h('em', { text: 'Débloqué le ' + new Date(P.ach[a.id]).toLocaleDateString('fr-FR') }) : null]),
+        ]));
+      }
+      body.append(list);
+    }
+    U.modal('Succès', body);
   };
 })();
 

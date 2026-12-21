@@ -1,5 +1,5 @@
 /* NOVEM — service worker : jeu jouable hors ligne */
-const CACHE = 'novem-1.3.1';
+const CACHE = 'novem-1.4.0';
 const FILES = ["./", "./index.html", "./novem.js", "./novem.css", "./manifest.webmanifest", "./fonts/novem-capitale.woff", "./fonts/novem-chiffres.woff", "./fonts/novem-texte-italique.woff", "./fonts/novem-texte.woff", "./fonts/novem-titre.woff", "./icons/apple-touch-icon.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png"];
 
 self.addEventListener('install', (e) => {

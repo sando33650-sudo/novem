@@ -1,4 +1,4 @@
-# NOVEM — Sudoku roguelike · v1.3
+# NOVEM — Sudoku roguelike · v1.4
 
 Gravis les neuf sphères célestes : pose des tuiles sur une grille de sudoku, complète rangées, colonnes et régions, et fais exploser ton score (Chips × Mult) grâce aux talismans, arcanes, astres et reliques. Jeu inspiré de la structure de Balatro (épreuves, boutique, gardiens, synergies), avec ses propres règles, sa direction artistique, sa musique et ses sons.
 
@@ -22,9 +22,19 @@ Remarques :
 
 - Chaque sphère compte 3 épreuves : Petite, Grande et un **Gardien** maudit. Atteins l'objectif avant d'avoir épuisé tes mains.
 - Touche une tuile puis une case (ou glisse-la). Le chiffre doit être celui de la solution ; une erreur coûte une défausse (ou détruit la tuile).
-- Pose jusqu'à 5 tuiles puis **Jouer**. Chaque rangée, colonne ou région complétée fait marquer ses 9 cases.
-- Figures : Esquisse, Ligne, Bloc, Croix, Équerre, Parallèles, Triade, Constellation, Plénitude.
+- Pose jusqu'à 5 tuiles puis **Jouer**. Chaque rangée, colonne ou carré complété fait marquer ses 9 cases.
+- Figures : Pose simple, Ligne, Carré, Trio, Croix, Ligne et carré, Double, Quatuor, Triple, Quadruple, Quintette, Plénitude.
 - Entre les épreuves, le **Bazar céleste** vend talismans, arcanes, astres, éclipses, reliques et paquets.
+
+## Nouveautés de la v1.4 : défis, succès et sacs « triche »
+
+- **Trio, Quatuor, Quintette** : trois nouvelles figures. Poser 3, 4 ou 5 tuiles (ou plus) du même chiffre dans une même main. Comme au sudoku, chacune va dans sa propre rangée, sa colonne et son carré. Si un coup réussit aussi des lignes ou des carrés, la figure la plus forte compte. Leurs Astres : Vesta, Pallas, Cérès. Une 6ᵉ leçon interactive, « Le trio ».
+- **La grille s'accorde au sac** : plus le sac contient d'un chiffre, plus la grille laisse de cases vides pour ce chiffre. Quand plus aucune tuile du sac ne trouve sa place, une nouvelle grille arrive. Un sac « que des 7 » devient une vraie stratégie, comme un jeu « que des As » dans Balatro.
+- **26 talismans** (105 au total) : accords (Chœur, Pupitre, L'Unisson, Canon, Harmonie, Résonance, Chef d'orchestre, Tête-bêche), chiffres (Dyade, Triade, Tétractys, Pentacle, Hexagramme, Lemniscate, Monarque), composition du sac (Monomanie, Dépouillement, Neuvaine, Fonderie, Brevet de maîtrise, Copiste, Aimant, Ducat), règles (Palimpseste : la grille reste d'une épreuve à l'autre dans une sphère, la Plénitude devient atteignable ; Constellation) et une légendaire, L'Ennéade.
+- **3 nouvelles tuiles** : Miroir (compte double dans un accord), Ambre (ses Chips grandissent à chaque fois), Bouture (peut se copier dans le sac). Créées par les **4 As** des Arcanes mineurs, l'As d'Épées convertit des tuiles du sac.
+- **12 défis** (menu principal) : Monocorde, Pythagore, Musée d'ambre, Cœur de fer, Double ou rien, Le Palimpseste, Petit sac, Brouillard éternel, Chronomètre, Inflation, Funambule, Ascèse. Les quatre derniers se débloquent en réussissant les autres.
+- **43 succès** avec progression, annoncés en jeu. Ceux déjà mérités par la progression existante sont débloqués à la mise à jour.
+- Mise à jour sans perte : la partie en cours et le profil des versions précédentes se rechargent tels quels.
 
 ## Nouveautés de la v1.3 : un jeu plus facile à comprendre
 
