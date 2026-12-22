@@ -1,4 +1,4 @@
-/* NOVEM v1.4.0 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.4.1 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.4.0';
+N.VERSION = '1.4.1';
 
 (function () {
   function xmur3(str) {
@@ -4135,9 +4135,13 @@ void main(){
         R.btnInfo = h('button.deckbtn', { 'aria-label': 'Mes tuiles', title: 'Mes tuiles', on: { click: () => U.openTiles() } });
         R.btnPlay = h('button.btn.red', { on: { click: () => U.doPlay() } }, ['Jouer', R.playBadge = h('span.badge')]);
         R.actions = h('div.actions', null, [R.btnDisc, R.btnNotes, R.btnInfo, R.btnPlay]);
-        R.bottom.append(R.hand, R.actions);
+        // v1.4.1 : la description de la tuile choisie s'affiche sur sa propre ligne, entre la main et les boutons.
+        // Elle ne recouvre plus le bas de la grille et sépare les tuiles des boutons Jouer / Défausser (moins de touchers ratés).
+        R.hinfo = h('div.hinfo');
+        R.bottom.append(R.hand, R.hinfo, R.actions);
       } else if (mode === 'notes') {
         R.hand = null;
+        R.hinfo = null;
         const kp = h('div.keypad');
         for (let k = 1; k <= 9; k++) kp.append(h('button', { text: String(k), 'data-k': k, on: { click: () => U.noteKey(k) } }));
         R.keypad = kp;
@@ -4149,7 +4153,8 @@ void main(){
         ]));
       } else if (mode === 'packhand') {
         R.hand = h('div.hand.packhand');
-        R.bottom.append(h('div.hint', { text: 'Sélectionne les tuiles visées par la carte, puis touche la carte.' }), R.hand);
+        R.hinfo = h('div.hinfo');
+        R.bottom.append(h('div.hint', { text: 'Sélectionne les tuiles visées par la carte, puis touche la carte.' }), R.hand, R.hinfo);
       }
     }
     if (mode === 'hand' || mode === 'packhand') U.paintHand();
@@ -4202,7 +4207,8 @@ void main(){
       if (run.phase === 'blind' && E.isDead(run, last)) txt = (txt ? txt + ' · ' : '') + 'Tuile morte : sa défausse est gratuite.';
     }
     if (U.sel.length > 1) txt = U.sel.length + ' tuiles sélectionnées' + (txt ? ' · ' + txt : '');
-    if (txt) { if (!info) { info = h('div.hand-info'); wrap.append(info); } info.innerHTML = U.rich(txt); }
+    if (R.hinfo) { if (info) info.remove(); R.hinfo.innerHTML = txt ? U.rich(txt) : ''; R.hinfo.classList.toggle('on', !!txt); }
+    else if (txt) { if (!info) { info = h('div.hand-info'); wrap.append(info); } info.innerHTML = U.rich(txt); }
     else if (info) info.remove();
   };
 

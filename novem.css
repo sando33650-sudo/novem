@@ -93,7 +93,7 @@ b, strong { font-weight: 700; }
 .btn.ghost { --b: #18236b; --b1: #26358f; --b2: #0a0f40; box-shadow: 0 4px 0 var(--b2), 0 9px 18px rgba(0,0,0,.3), inset 0 0 0 1px var(--rim), inset 0 1px 0 rgba(255,255,255,.12); outline-color: var(--rim2); color: var(--ink); }
 .btn.small { min-height: 36px; font-size: 16px; padding: 0 12px; border-radius: 11px; outline-offset: -4px; }
 .btn.wide { width: 100%; }
-.btn .badge { position: absolute; top: -9px; right: -9px; min-width: 25px; height: 25px; padding: 0 6px; border-radius: 13px; background: linear-gradient(180deg, #fffaf0, #e8dcbc); color: var(--tink); font: 800 13px/25px var(--f-n); box-shadow: 0 2px 6px rgba(0,0,0,.4), 0 0 0 1.5px var(--gold); text-shadow: none; }
+.btn .badge { pointer-events: none; position: absolute; top: -9px; right: -9px; min-width: 25px; height: 25px; padding: 0 6px; border-radius: 13px; background: linear-gradient(180deg, #fffaf0, #e8dcbc); color: var(--tink); font: 800 13px/25px var(--f-n); box-shadow: 0 2px 6px rgba(0,0,0,.4), 0 0 0 1.5px var(--gold); text-shadow: none; }
 .icon-btn { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(180deg, rgba(40, 56, 160, .55), rgba(12, 18, 70, .65)); border: 1px solid var(--rim); outline: 1px solid var(--rim2); outline-offset: -4px; color: var(--gold); box-shadow: 0 3px 10px rgba(0,0,0,.3); }
 .icon-btn svg { width: 22px; height: 22px; }
 .icon-btn:active { transform: scale(.94); }
@@ -771,3 +771,13 @@ b, strong { font-weight: 700; }
 .achp { height: 15px; margin-top: 3px; }
 .achp span { position: relative; display: block; text-align: center; font: 700 10.5px/14px var(--f-n); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.8); }
 .newslist { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 9px; font-size: 15.5px; line-height: 1.45; }
+
+/* v1.4.1 : ligne d'information sous la main (ne recouvre plus la grille) et zone neutre avant les boutons */
+.hinfo { flex: none; width: 100%; max-width: 560px; height: 17px; margin: -2px 0; padding: 0 8px; text-align: center; font: 600 12.5px/17px var(--f-u); color: var(--goldm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.hinfo.on { opacity: 1; }
+@media (max-height: 720px) and (max-width: 719px) {
+  .bottom { gap: 5px; }
+  .hinfo { height: 15px; line-height: 15px; font-size: 12px; }
+  .hand { padding-top: 11px; min-height: calc(var(--ts) + 13px); }
+  .hand .tile.sel { transform: translateY(-10px); }
+}
