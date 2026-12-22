@@ -1,4 +1,4 @@
-/* NOVEM v1.4.1 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.4.2 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.4.1';
+N.VERSION = '1.4.2';
 
 (function () {
   function xmur3(str) {
@@ -444,30 +444,32 @@ N.VERSION = '1.4.1';
   };
 
   // ── Tuiles
+  // Effets des tuiles. d : description complète (guide, fiches) ; s : version courte pour la ligne sous la main ;
+  // how : comment l'obtenir ; tal : effet d'une édition posée sur un talisman.
   N.ENH = {
-    grav: { n: 'Gravée', d: '<c>+30 Chips</c> quand elle marque.' },
-    ard: { n: 'Ardente', d: '<m>+4 Mult</m> quand elle marque.' },
-    cri: { n: 'Cristal', d: '<x>×2 Mult</x> quand elle marque. 1 chance sur 4 de se briser après la main.' },
-    fer: { n: 'Fer', d: '<x>×1,5 Mult</x> si elle reste en main quand tu joues.' },
-    or: { n: 'Or', d: '<g>+$3</g> si elle est en main à la fin de l’épreuve.' },
-    for: { n: 'Fortune', d: '1 chance sur 5 : <m>+20 Mult</m>. 1 chance sur 15 : <g>+$20</g>.' },
-    cam: { n: 'Caméléon', d: 'Se pose sur n’importe quelle case libre et prend le bon chiffre.' },
-    mir: { n: 'Miroir', d: 'Compte pour <k>deux tuiles</k> dans un Trio, un Quatuor ou un Quintette.' },
-    amb: { n: 'Ambre', d: (t) => '<c>+' + (10 + ((t && t.amb) || 0)) + ' Chips</c> quand elle marque, puis <c>+5</c> de plus à chaque fois (pour toujours).' },
-    bou: { n: 'Bouture', d: 'Quand elle marque : 1 chance sur 4 d’ajouter à ton sac une copie simple de son chiffre.' },
+    grav: { n: 'Gravée', d: 'Quand elle marque : <c>+30 Chips</c>.', s: '<c>+30 Chips</c> quand elle marque.', how: 'Arcane <k>La Lune</k> (jusqu’à 3 tuiles)' },
+    ard: { n: 'Ardente', d: 'Quand elle marque : <m>+4 Mult</m>.', s: '<m>+4 Mult</m> quand elle marque.', how: 'Arcane <k>L’Impératrice</k>' },
+    cri: { n: 'Cristal', d: 'Quand elle marque : <x>×2 Mult</x>. Après la main, elle a 1 chance sur 4 de se briser : elle quitte alors ton sac.', s: '<x>×2 Mult</x> quand elle marque, mais peut se briser.', how: 'Arcane <k>La Justice</k>' },
+    fer: { n: 'Fer', d: 'Si elle reste dans ta main quand tu joues, sans être posée : <x>×1,5 Mult</x>.', s: '<x>×1,5 Mult</x> si tu la gardes en main en jouant.', how: 'Arcane <k>L’Empereur</k>' },
+    or: { n: 'Or', d: 'Si elle est encore dans ta main à la fin de l’épreuve : <g>+$3</g>.', s: '<g>+$3</g> si elle est en main à la fin de l’épreuve.', how: 'Arcane <k>Le Diable</k>' },
+    for: { n: 'Fortune', d: 'Quand elle marque : 1 chance sur 5 de donner <m>+20 Mult</m>, et 1 chance sur 15 de donner <g>+$20</g>.', s: 'chance de <m>+20 Mult</m> ou de <g>+$20</g> quand elle marque.', how: 'Arcane <k>Le Bateleur</k>' },
+    cam: { n: 'Caméléon', d: 'Se pose sur n’importe quelle case vide et prend le chiffre de cette case : jamais d’erreur. Elle marque comme ce chiffre.', s: 'se pose sur n’importe quelle case vide.', how: 'Arcane <k>Le Mat</k>' },
+    mir: { n: 'Miroir', d: 'Compte pour <k>deux tuiles</k> dans un Trio, un Quatuor ou un Quintette : deux 7 et un Miroir 7 font un Quatuor.', s: 'compte pour deux tuiles dans un Trio ou mieux.', how: 'Arcane <k>As de Coupes</k>' },
+    amb: { n: 'Ambre', d: (t) => 'Quand elle marque : <c>+' + (10 + ((t && t.amb) || 0)) + ' Chips</c>, puis elle gagne <c>+5 Chips</c> de plus, pour toujours.', s: (t) => '<c>+' + (10 + ((t && t.amb) || 0)) + ' Chips</c> quand elle marque, puis <c>+5</c> à chaque fois.', how: 'Arcane <k>As de Deniers</k>' },
+    bou: { n: 'Bouture', d: 'Quand elle marque : 1 chance sur 4 d’ajouter à ton sac une copie simple de son chiffre, au plus une fois par main.', s: 'peut ajouter à ton sac une copie de son chiffre.', how: 'Arcane <k>As de Bâtons</k>' },
   };
   N.enhDesc = (id, t) => { const e = N.ENH[id]; return !e ? '' : typeof e.d === 'function' ? e.d(t) : e.d; };
   N.SEALS = {
-    rouge: { n: 'Sceau rouge', d: 'Se déclenche une fois de plus.' },
-    or: { n: 'Sceau d’or', d: '<g>+$3</g> quand elle est posée.' },
-    bleu: { n: 'Sceau bleu', d: 'En main à la fin de l’épreuve : crée l’Astre de la dernière figure jouée.' },
-    violet: { n: 'Sceau violet', d: 'Quand elle est défaussée : crée un Arcane.' },
+    rouge: { n: 'Sceau rouge', d: 'Tous ses effets se déclenchent <k>deux fois</k> : quand elle marque (son chiffre, son amélioration, son édition et les talismans) et quand elle agit depuis ta main (Fer).', s: 'tous ses effets se déclenchent deux fois.', how: 'Éclipse <k>Pulsar</k>' },
+    or: { n: 'Sceau d’or', d: 'Quand tu la poses sur la grille : <g>+$3</g>.', s: '<g>+$3</g> quand tu la poses.', how: 'Éclipse <k>Quasar</k>' },
+    bleu: { n: 'Sceau bleu', d: 'Si elle est encore dans ta main à la fin de l’épreuve : crée l’Astre de la dernière figure jouée, s’il te reste une place de consommable.', s: 'en main à la fin de l’épreuve : crée un Astre.', how: 'Éclipse <k>Magnétar</k>' },
+    violet: { n: 'Sceau violet', d: 'Quand tu la défausses : crée un Arcane au hasard, s’il te reste une place de consommable.', s: 'défaussée, elle crée un Arcane.', how: 'Éclipse <k>Nébuleuse</k>' },
   };
   N.EDS = {
-    lun: { n: 'Lunaire', d: '<c>+50 Chips</c>' },
-    sol: { n: 'Solaire', d: '<m>+10 Mult</m>' },
-    ste: { n: 'Stellaire', d: '<x>×1,5 Mult</x>' },
-    nea: { n: 'Néant', d: '<k>+1</k> emplacement de talisman' },
+    lun: { n: 'Lunaire', d: 'Quand elle marque : <c>+50 Chips</c>.', s: '<c>+50 Chips</c> quand elle marque.', tal: '<c>+50 Chips</c> à chaque main jouée.', how: 'Éclipse <k>Équinoxe</k> pour une tuile, Arcane <k>La Roue de Fortune</k> pour un talisman' },
+    sol: { n: 'Solaire', d: 'Quand elle marque : <m>+10 Mult</m>.', s: '<m>+10 Mult</m> quand elle marque.', tal: '<m>+10 Mult</m> à chaque main jouée.', how: 'Éclipse <k>Équinoxe</k> pour une tuile, Arcane <k>La Roue de Fortune</k> pour un talisman' },
+    ste: { n: 'Stellaire', d: 'Quand elle marque : <x>×1,5 Mult</x>.', s: '<x>×1,5 Mult</x> quand elle marque.', tal: '<x>×1,5 Mult</x> à chaque main jouée.', how: 'Éclipse <k>Équinoxe</k> pour une tuile, Arcane <k>La Roue de Fortune</k> pour un talisman' },
+    nea: { n: 'Néant', talOnly: true, d: 'Sur un talisman seulement : il ne prend pas de place, tu gagnes <k>un emplacement de talisman</k>.', s: '', tal: '<k>+1</k> emplacement de talisman.', how: 'Éclipse <k>Supernova</k> · parfois au Bazar' },
   };
 
   // ── Paramètres de base d'une partie
@@ -3496,12 +3498,14 @@ void main(){
     if (o.uid != null) el.dataset.uid = o.uid;
     return el;
   };
-  U.tileDesc = function (t) {
+  // court = version d'une ligne pour la main ; sinon description complète
+  U.tileDesc = function (t, court) {
     const p = [];
-    if (t.enh) p.push('<k>' + N.ENH[t.enh].n + '</k> : ' + N.enhDesc(t.enh, t));
-    if (t.ed) p.push('<k>' + N.EDS[t.ed].n + '</k> : ' + N.EDS[t.ed].d);
-    if (t.seal) p.push('<k>' + N.SEALS[t.seal].n + '</k> : ' + N.SEALS[t.seal].d);
-    return p.join(' · ');
+    const txt = (def) => { const v = court ? def.s : def.d; return typeof v === 'function' ? v(t) : v; };
+    if (t.enh && N.ENH[t.enh]) p.push('<k>' + N.ENH[t.enh].n + '</k> : ' + txt(N.ENH[t.enh]));
+    if (t.seal && N.SEALS[t.seal]) p.push('<k>' + N.SEALS[t.seal].n + '</k> : ' + txt(N.SEALS[t.seal]));
+    if (t.ed && N.EDS[t.ed]) p.push('<k>' + N.EDS[t.ed].n + '</k> : ' + txt(N.EDS[t.ed]));
+    return p.join(court ? ' ' : '<br>');
   };
 
   // ───── Cartes
@@ -3564,7 +3568,7 @@ void main(){
     if (s.eternal) tags.push(U.tag('Éternel', '#fff0bf'));
     const box = h('div');
     box.append(U.infoHead(U.talCard(s), d.n, tags));
-    box.append(h('div.desc', { html: U.rich(N.talDesc(d, s)) + (s.ed ? '<br><span class="tx-i">Édition ' + N.EDS[s.ed].n + ' : </span>' + U.rich(N.EDS[s.ed].d) : '') }));
+    box.append(h('div.desc', { html: U.rich(N.talDesc(d, s)) + (s.ed ? '<br><span class="tx-i">Édition ' + N.EDS[s.ed].n + ' : </span>' + U.rich(N.EDS[s.ed].tal || N.EDS[s.ed].d) : '') }));
     return box;
   };
   U.consInfo = function (c) {
@@ -4203,13 +4207,31 @@ void main(){
     const t = last && E.tile(run, last);
     let txt = '';
     if (t && !(run.phase === 'blind' && E.isFace(run, last))) {
-      txt = U.tileDesc(t);
-      if (run.phase === 'blind' && E.isDead(run, last)) txt = (txt ? txt + ' · ' : '') + 'Tuile morte : sa défausse est gratuite.';
+      txt = U.tileDesc(t, true);
+      if (run.phase === 'blind' && E.isDead(run, last)) txt = (txt ? txt + ' ' : '') + '<k>Tuile morte</k> : plus de case pour ce chiffre, sa défausse est gratuite.';
     }
-    if (U.sel.length > 1) txt = U.sel.length + ' tuiles sélectionnées' + (txt ? ' · ' + txt : '');
-    if (R.hinfo) { if (info) info.remove(); R.hinfo.innerHTML = txt ? U.rich(txt) : ''; R.hinfo.classList.toggle('on', !!txt); }
+    if (R.hinfo) { if (info) info.remove(); U.setHinfo(txt); }
     else if (txt) { if (!info) { info = h('div.hand-info'); wrap.append(info); } info.innerHTML = U.rich(txt); }
     else if (info) info.remove();
+  };
+
+  // Ligne d'information sous la main : texte complet sur deux lignes au plus, la police rétrécit si besoin
+  // (deux lignes ; si le texte est vraiment long, la police baisse un peu, puis une troisième ligne s'ouvre)
+  U.setHinfo = function (txt) {
+    const el = R.hinfo;
+    if (!el) return;
+    el.innerHTML = txt ? '<span>' + U.rich(txt) + '</span>' : '';
+    el.classList.toggle('on', !!txt);
+    el.classList.remove('l3');
+    el.style.fontSize = '';
+    if (!txt) return;
+    const sp = el.firstChild;
+    const base = parseFloat(getComputedStyle(el).fontSize) || 12.5;
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || base * 1.24;
+    const lines = () => Math.round(sp.getBoundingClientRect().height / ((lh * parseFloat(el.style.fontSize || base)) / base));
+    let fs = base;
+    while (lines() > 2 && fs > base - 1.6) { fs -= 0.4; el.style.fontSize = fs + 'px'; }
+    if (lines() > 2) el.classList.add('l3');
   };
 
   // ───── Saisie : toucher ou glisser une tuile
@@ -4764,6 +4786,7 @@ void main(){
       h('button.btn.gold.wide', { text: 'Reprendre', on: { click: () => U.closeModal() } }),
       h('button.btn.ghost.wide', { text: 'Mes tuiles', on: { click: () => { U.closeModal(true); U.openTiles(); } } }),
       h('button.btn.ghost.wide', { text: 'Les figures', on: { click: () => { U.closeModal(true); U.openFigures(); } } }),
+      h('button.btn.ghost.wide', { text: 'Effets des tuiles', on: { click: () => { U.closeModal(true); U.openEffects(); } } }),
       h('button.btn.ghost.wide', { text: 'Infos de la partie', on: { click: () => { U.closeModal(true); U.openRunInfo('rel'); } } }),
       h('button.btn.ghost.wide', { text: 'Comment jouer', on: { click: () => { U.closeModal(true); U.openLearn(); } } }),
       h('button.btn.ghost.wide', { text: 'Options', on: { click: () => { U.closeModal(true); U.openOptions(); } } }),
@@ -5127,7 +5150,7 @@ void main(){
     const info = h('div.tinfo', { text: 'Touche une tuile pour voir ses effets.' });
     const showInfo = (t) => {
       const d = U.tileDesc(t);
-      info.innerHTML = U.rich((t.enh === 'cam' ? '<k>Caméléon</k>' : '<k>Tuile ' + t.d + '</k>') + (d ? ' — ' + d : ' — tuile simple, sans effet.'));
+      info.innerHTML = U.rich((t.enh === 'cam' ? '<k>Caméléon</k>' : '<k>Tuile ' + t.d + '</k>') + (d ? '<br>' + d : ' : tuile simple, sans effet.'));
     };
     const grid = h('div.tgrid');
     for (let d = 1; d <= 9; d++) {
@@ -5157,17 +5180,55 @@ void main(){
     const cnt = new Map();
     const add = (key, sample) => { const v = cnt.get(key) || { n: 0, sample }; v.n++; cnt.set(key, v); };
     all.forEach((t) => { if (t.enh && t.enh !== 'cam') add('enh:' + t.enh, { d: t.d, enh: t.enh }); if (t.seal) add('seal:' + t.seal, { d: t.d, seal: t.seal }); if (t.ed) add('ed:' + t.ed, { d: t.d, ed: t.ed }); });
-    wrap.append(h('div.lbl', { text: 'Tuiles spéciales' }));
+    wrap.append(h('div.lblrow', null, [h('div.lbl', { text: 'Tes tuiles spéciales' }), h('button.btn.ghost.small', { html: N.icon('gem', 'width="16" height="16"') + '<span>Tous les effets</span>', on: { click: () => U.openEffects() } })]));
     if (!cnt.size) wrap.append(h('p.tx-i.tnone', { text: 'Aucune pour l’instant. Les Arcanes et les Éclipses du Bazar peuvent améliorer tes tuiles, leur ajouter un sceau ou une édition.' }));
     const sp = h('div.tspec');
     for (const [key, v] of cnt) {
       const [kind, id] = key.split(':');
       const def = kind === 'enh' ? N.ENH[id] : kind === 'seal' ? N.SEALS[id] : N.EDS[id];
       const dd = kind === 'enh' ? N.enhDesc(id, id === 'amb' ? null : v.sample) : def.d;
-      sp.append(h('div.trow', null, [U.tileEl(v.sample), h('div', null, [h('b', { text: def.n + '  ×' + v.n }), h('span', { html: U.rich(dd) })])]));
+      const row = h('div.trow', null, [U.tileEl(v.sample), h('div', null, [h('b', { text: def.n + '  ×' + v.n }), h('span', { html: U.rich(dd) })])]);
+      row.addEventListener('click', () => U.openEffects(kind + ':' + id));
+      sp.append(row);
     }
     if (cnt.size) wrap.append(sp);
     return wrap;
+  };
+
+  // ───── Guide « Effets des tuiles » : toutes les améliorations, tous les sceaux et toutes les éditions
+  U.openEffects = function (focus) {
+    U.sfx && U.sfx('button');
+    const body = h('div.mb.fxguide');
+    body.append(h('p.figintro', { html: U.rich('Une tuile peut avoir <k>une amélioration</k>, <k>un sceau</k> et <k>une édition</k> en même temps. Elle <k>marque</k> quand tu la poses. Si ton coup complète des lignes ou des carrés, chaque tuile de ces lignes et carrés marque, même celles posées avant : elles gardent leurs effets.') }));
+    let hl = null;
+    const sec = (title, sub, kind, map) => {
+      body.append(h('div.lbl', { text: title }), h('p.fxsub', { text: sub }));
+      const list = h('div.fxlist');
+      for (const id of Object.keys(map)) {
+        const def = map[id];
+        let pic;
+        if (kind === 'ed' && def.talOnly) { pic = h('div.fxtal-ic', { html: N.icon('spark4') }); }
+        else pic = U.tileEl(kind === 'enh' ? { d: 7, enh: id } : kind === 'seal' ? { d: 7, seal: id } : { d: 7, ed: id });
+        const d = typeof def.d === 'function' ? def.d(null) : def.d;
+        const row = h('div.fxrow' + (focus === kind + ':' + id ? '.hl' : ''), null, [
+          h('div.fxpic', null, pic),
+          h('div.fxt', null, [
+            h('b', { text: def.n }),
+            h('span', { html: U.rich(d) }),
+            kind === 'ed' && !def.talOnly && def.tal ? h('small', { html: U.rich('Sur un talisman : ' + def.tal) }) : null,
+            h('small.fxhow', { html: U.rich('Où la trouver : ' + def.how) }),
+          ]),
+        ]);
+        if (focus === kind + ':' + id) hl = row;
+        list.append(row);
+      }
+      body.append(list);
+    };
+    sec('Améliorations', 'Une seule par tuile : une nouvelle amélioration remplace l’ancienne. Les tuiles des paquets du Bazar en ont parfois une.', 'enh', N.ENH);
+    sec('Sceaux', 'Un seul par tuile. Le sceau agit à un moment précis : quand la tuile marque, quand tu la poses, en fin d’épreuve ou quand tu la défausses.', 'seal', N.SEALS);
+    sec('Éditions', 'Une seule par tuile ou par talisman. On en trouve aussi sur les tuiles des paquets et les talismans du Bazar.', 'ed', N.EDS);
+    U.modal('Effets des tuiles', body);
+    if (hl) setTimeout(() => hl.scrollIntoView({ block: 'center' }), 60);
   };
   U.openTiles = function () {
     if (!U.run) return;
@@ -5370,6 +5431,7 @@ void main(){
     const body = h('div.mb', null, h('div.menu', { style: { width: '100%' } }, [
       big('Leçons interactives', 'Apprends les figures en jouant · 2 min', () => { U.closeModal(true); U.startLessons(0); }, '.gold'),
       big('Les figures', 'Ce que rapporte chaque combinaison', () => { U.closeModal(true); U.openFigures(); }),
+      big('Effets des tuiles', 'Améliorations, sceaux et éditions', () => { U.closeModal(true); U.openEffects(); }),
       big('Règles du jeu', 'Épreuves, Bazar, talismans, Intelligences…', () => { U.closeModal(true); U.openHelp(); }),
     ]));
     U.modal('Comment jouer', body);
@@ -5394,6 +5456,7 @@ void main(){
     wrap.append(h('div.seltools', null, [
       h('button.btn.ghost.small', { html: N.icon('bag', 'width="18" height="18"') + '<span>Mes tuiles</span>', on: { click: () => U.openTiles() } }),
       h('button.btn.ghost.small', { html: N.figPicto('cro', 20) + '<span>Les figures</span>', on: { click: () => U.openFigures() } }),
+      h('button.btn.ghost.small', { html: N.icon('gem', 'width="18" height="18"') + '<span>Effets</span>', on: { click: () => U.openEffects() } }),
     ]));
     const P = N.intelFor(run.ante);
     if (!U._quote || U._quote.ante !== run.ante || U._quote.id !== P.id) U._quote = { ante: run.ante, id: P.id, text: U.pickLine(P, 'start') };
@@ -6043,7 +6106,7 @@ void main(){
     sec('Trio, Quatuor, Quintette', 'Poser plusieurs tuiles du <k>même chiffre</k> dans une seule main forme aussi une figure : <k>Trio</k> (3), <k>Quatuor</k> (4), <k>Quintette</k> (5). Comme au sudoku, elles vont chacune dans leur rangée, leur colonne et leur carré. La grille <k>s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle laisse de cases vides pour lui. Et si plus aucune de tes tuiles ne trouve sa place, une nouvelle grille arrive.');
     sec('Chips × Mult', 'Score d’une main = <c>Chips</c> × <m>Mult</m>. Les talismans ajoutent des Chips, du Mult (<m>+</m>) ou le multiplient (<x>×</x>) : c’est là que les scores explosent.');
     sec('Défausser', 'Sélectionne jusqu’à 5 tuiles et touche <k>Défausser</k> pour en piocher d’autres. Une tuile <k>morte</k> (son chiffre ne manque plus nulle part) se défausse gratuitement.');
-    sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque unité complétée qui la contient. Touche une tuile dans <k>Mes tuiles</k> pour lire son effet.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(3, 'mir'), T(6, 'amb'), T(2, 'bou'), T(9, null, 'rouge')));
+    sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque unité complétée qui la contient. Touche une tuile dans <k>Mes tuiles</k> pour lire son effet, ou ouvre <k>Effets des tuiles</k> (menu Pause ou Comment jouer) pour la liste complète.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(3, 'mir'), T(6, 'amb'), T(2, 'bou'), T(9, null, 'rouge')));
     sec('Le Bazar céleste', 'Entre deux épreuves : <k>Talismans</k> (effets permanents, 5 emplacements), <k>Arcanes</k> (modifient les tuiles), <k>Astres</k> (montent une figure), <k>Éclipses</k> (puissantes et risquées), <k>Reliques</k> (bonus pour toute la partie) et <k>Paquets</k>.');
     sec('Argent', 'Chaque épreuve rapporte une récompense, <g>$1</g> par main restante et des intérêts : <g>$1</g> par tranche de <g>$5</g> possédée (5 au maximum).');
     sec('Gardiens et présages', 'Chaque troisième épreuve est un <k>Gardien</k> avec une malédiction. Tu peux passer une Petite ou une Grande épreuve pour obtenir un <k>Présage</k>, mais tu renonces à sa récompense.');
