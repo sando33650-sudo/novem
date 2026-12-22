@@ -1,4 +1,4 @@
-/* NOVEM v1.4.2 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.4.3 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.4.2';
+N.VERSION = '1.4.3';
 
 (function () {
   function xmur3(str) {
@@ -1453,7 +1453,8 @@ N.VERSION = '1.4.2';
       }
       B.kept = true;
     } else B.grid = makeGrid(run);
-    B.draw = r.shuffle(run.tiles.map((t) => t.uid));
+    const onGrid = new Set(B.grid.own.filter((u) => u));
+    B.draw = r.shuffle(run.tiles.map((t) => t.uid).filter((u) => !onGrid.has(u)));
     run.phase = 'blind';
     eachTal(run, true, (d, s, who) => { if (d.blind) d.blind(run, s, ev, who); });
     if (p.rev) E.reveal(run, p.rev, ev, { k: 'relic' });
@@ -1467,10 +1468,13 @@ N.VERSION = '1.4.2';
     const need = E.handSize(run) - B.hand.length;
     for (let k = 0; k < need; k++) {
       if (!B.draw.length) {
-        if (!B.disc.length) break;
-        B.draw = r.shuffle(B.disc.slice());
-        B.disc = [];
-        ev && ev.push({ t: 'reshuffle' });
+        // v1.4.3 : pioche et défausse vides → les tuiles des lignes et carrés terminés reviennent
+        if (!B.disc.length && !E.recycle(run, ev)) break;
+        if (!B.draw.length) {
+          B.draw = r.shuffle(B.disc.slice());
+          B.disc = [];
+          ev && ev.push({ t: 'reshuffle' });
+        }
       }
       const uid = B.draw.pop();
       B.hand.push(uid);
@@ -1503,6 +1507,39 @@ N.VERSION = '1.4.2';
     return true;
   };
 
+  // v1.4.3 : les tuiles ne restent plus bloquées sur la grille.
+  // Pioche vide : les tuiles posées dans des lignes, colonnes ou carrés déjà complets reviennent dans la pioche
+  // (la case garde son chiffre, comme un indice).
+  E.recycle = function (run, ev) {
+    const B = run.B;
+    if (!B || run.lesson) return 0;
+    const g = B.grid, r = E.R(run);
+    const pend = new Set(B.pend.map((x) => x.cell));
+    const back = [];
+    for (let u = 0; u < 27; u++) {
+      const cells = S.UNITS[u];
+      if (!cells.every((i) => g.val[i] && !pend.has(i))) continue;
+      for (const i of cells) {
+        const uid = g.own[i];
+        if (!uid) continue;
+        g.own[i] = 0;
+        if (E.tile(run, uid)) back.push(uid);
+      }
+    }
+    if (!back.length) return 0;
+    B.draw = r.shuffle(B.draw.concat(back));
+    ev && ev.push({ t: 'recycle', n: back.length });
+    return back.length;
+  };
+  // Grille remplacée (Plénitude, grille épuisée, sac vide) : toutes les tuiles posées dessus reviennent dans la pioche
+  function renewGrid(run, ev, why) {
+    const B = run.B, g = B.grid, r = E.R(run);
+    const back = [];
+    for (let i = 0; i < 81; i++) if (g.own[i] && E.tile(run, g.own[i])) back.push(g.own[i]);
+    if (back.length) B.draw = r.shuffle(B.draw.concat(back));
+    B.grid = makeGrid(run);
+    ev && ev.push({ t: 'newgrid', why, back: back.length, stuck: why === 'stuck' });
+  }
   // v1.4 : si plus aucune tuile du sac ne peut être posée sur la grille, une nouvelle grille arrive
   E.canAnyPlace = function (run) {
     const B = run.B;
@@ -1528,8 +1565,8 @@ N.VERSION = '1.4.2';
     const B = run.B;
     if (!B || run.lesson || run.phase !== 'blind' || B.pend.length) return false;
     if (E.canAnyPlace(run)) return false;
-    B.grid = makeGrid(run);
-    ev && ev.push({ t: 'newgrid', stuck: true });
+    renewGrid(run, ev, B.hand.length + B.draw.length + B.disc.length ? 'stuck' : 'empty');
+    E.draw(run, ev);
     return true;
   };
 
@@ -1821,8 +1858,7 @@ N.VERSION = '1.4.2';
       st.plen++;
       c.money(5, { k: 'grid' });
       prof('plen', null, run);
-      B.grid = makeGrid(run);
-      ev.push({ t: 'newgrid' });
+      renewGrid(run, ev, 'plen');
     }
     const won = B.score >= B.target;
     if (!won) {
@@ -1836,7 +1872,9 @@ N.VERSION = '1.4.2';
     else {
       E.draw(run, ev);
       E.unstick(run, ev);
-      if (!B.hand.length && !B.draw.length && !B.disc.length) { ev.push({ t: 'n', text: 'Plus aucune tuile à poser', s: { k: 'boss' } }); run.phase = 'over'; endRun(run, false); }
+      // sac entièrement posé sur la grille : la grille repart et toutes les tuiles reviennent
+      if (!B.hand.length && !B.draw.length && !B.disc.length) { renewGrid(run, ev, 'empty'); E.draw(run, ev); }
+      if (!B.hand.length) { ev.push({ t: 'n', text: 'Plus aucune tuile à poser', s: { k: 'boss' } }); run.phase = 'over'; endRun(run, false); }
     }
     return { ok: true, ev, score, fk, won, lost: run.phase === 'over', accD: N.FIG_BY[fk].acc ? c.accD : 0 };
   };
@@ -4573,9 +4611,10 @@ void main(){
           await U.wait(350);
           U.buildBoardFresh();
           R.board.style.opacity = '1';
-          U.toast(e.stuck ? 'Plus aucune de tes tuiles ne trouve sa place : <k>nouvelle grille</k>.' : '<k>Plénitude !</k> Une nouvelle grille apparaît.', e.stuck ? 'long' : 'good');
+          U.toast(U.newGridMsg(e), e.why === 'plen' ? 'good' : 'long');
           break;
         }
+        case 'recycle': U.toast(U.recycleMsg(e), 'long'); U.refresh(); break;
         case 'erase': U.paintBoard(); N.FX.burstEl(U.cells[e.cell], { n: 10, color: 'chips', speed: 2, life: 30 }); U.popEl(U.cells[e.cell], 'Effacée', 'n'); await U.wait(base * 2); break;
         case 'hook': U.toast('Le Crochet défausse 2 tuiles.', 'bad'); break;
         case 'rotate': {
@@ -4627,6 +4666,13 @@ void main(){
   };
 
   // ───── Événements hors score (consommables, achats…)
+  U.newGridMsg = (e) => {
+    const back = e.back ? ' Tes ' + e.back + ' tuiles posées reviennent dans ta pioche.' : '';
+    if (e.why === 'stuck') return 'Plus aucune de tes tuiles ne trouve sa place : <k>nouvelle grille</k>.' + back;
+    if (e.why === 'empty') return 'Toutes tes tuiles sont sur la grille : <k>nouvelle grille</k>.' + back;
+    return '<k>Plénitude !</k> Une nouvelle grille apparaît.' + back;
+  };
+  U.recycleMsg = (e) => 'Pioche vide : <k>' + e.n + ' tuile' + (e.n > 1 ? 's' : '') + '</k> des lignes et carrés terminés ' + (e.n > 1 ? 'reviennent' : 'revient') + ' dans ta pioche.';
   U.quickEvents = function (ev) {
     if (!ev) return;
     for (const e of ev) {
@@ -4642,7 +4688,8 @@ void main(){
         case 'addtile': U.toast('Tuile ajoutée au coffret.'); break;
         case 'taldestroy': U.toast('Un talisman s’est brisé.', 'bad'); break;
         case 'reshuffle': U.toast('La pioche se reconstitue.'); break;
-        case 'newgrid': if (U.run && U.run.phase === 'blind') { U.buildBoardFresh(); U.toast('Plus aucune de tes tuiles ne trouve sa place : <k>nouvelle grille</k>.', 'long'); } break;
+        case 'newgrid': if (U.run && U.run.phase === 'blind') { U.buildBoardFresh(); U.toast(U.newGridMsg(e), 'long'); } break;
+        case 'recycle': U.toast(U.recycleMsg(e), 'long'); break;
         default: break;
       }
     }
@@ -6104,6 +6151,7 @@ void main(){
     sec('Jouer une main', 'Pose jusqu’à <k>5 tuiles</k>, puis touche <k>Jouer</k>. Les tuiles posées marquent leur valeur en Chips. Chaque <k>rangée, colonne ou carré 3×3</k> que tu complètes fait marquer ses neuf cases, et une même case peut marquer plusieurs fois. Pendant que tu poses, les cases <k>dorées</k> montrent ce que ton coup va compléter.');
     sec('Les figures', 'Ce que tu complètes en <k>un seul coup</k> donne ta <k>figure</k>, avec ses Chips et son Mult de base. Plus tu complètes de lignes et de carrés à la fois, plus elle rapporte. Les Astres les font monter de niveau.', U.figList({ px: 48 }));
     sec('Trio, Quatuor, Quintette', 'Poser plusieurs tuiles du <k>même chiffre</k> dans une seule main forme aussi une figure : <k>Trio</k> (3), <k>Quatuor</k> (4), <k>Quintette</k> (5). Comme au sudoku, elles vont chacune dans leur rangée, leur colonne et leur carré. La grille <k>s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle laisse de cases vides pour lui. Et si plus aucune de tes tuiles ne trouve sa place, une nouvelle grille arrive.');
+    sec('Ta pioche', 'Chaque épreuve commence avec tout ton sac mélangé. Les tuiles que tu poses restent sur la grille. Si ta pioche se vide, les tuiles des <k>lignes, colonnes et carrés déjà terminés</k> reviennent dans ta pioche (la case garde son chiffre). Quand une grille est remplacée, après une Plénitude par exemple, <k>toutes</k> ses tuiles reviennent.');
     sec('Chips × Mult', 'Score d’une main = <c>Chips</c> × <m>Mult</m>. Les talismans ajoutent des Chips, du Mult (<m>+</m>) ou le multiplient (<x>×</x>) : c’est là que les scores explosent.');
     sec('Défausser', 'Sélectionne jusqu’à 5 tuiles et touche <k>Défausser</k> pour en piocher d’autres. Une tuile <k>morte</k> (son chiffre ne manque plus nulle part) se défausse gratuitement.');
     sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque unité complétée qui la contient. Touche une tuile dans <k>Mes tuiles</k> pour lire son effet, ou ouvre <k>Effets des tuiles</k> (menu Pause ou Comment jouer) pour la liste complète.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(3, 'mir'), T(6, 'amb'), T(2, 'bou'), T(9, null, 'rouge')));

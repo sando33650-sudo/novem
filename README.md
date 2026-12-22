@@ -1,4 +1,4 @@
-# NOVEM — Sudoku roguelike · v1.4.2
+# NOVEM — Sudoku roguelike · v1.4.3
 
 Gravis les neuf sphères célestes : pose des tuiles sur une grille de sudoku, complète rangées, colonnes et régions, et fais exploser ton score (Chips × Mult) grâce aux talismans, arcanes, astres et reliques. Jeu inspiré de la structure de Balatro (épreuves, boutique, gardiens, synergies), avec ses propres règles, sa direction artistique, sa musique et ses sons.
 
@@ -25,6 +25,13 @@ Remarques :
 - Pose jusqu'à 5 tuiles puis **Jouer**. Chaque rangée, colonne ou carré complété fait marquer ses 9 cases.
 - Figures : Pose simple, Ligne, Carré, Trio, Croix, Ligne et carré, Double, Quatuor, Triple, Quadruple, Quintette, Plénitude.
 - Entre les épreuves, le **Bazar céleste** vend talismans, arcanes, astres, éclipses, reliques et paquets.
+
+## v1.4.3 : plus jamais à court de tuiles
+
+- Quand la pioche se vide, les tuiles posées dans des lignes, colonnes ou carrés déjà terminés reviennent dans la pioche (la case garde son chiffre, comme un indice).
+- Quand une grille est remplacée (Plénitude, grille épuisée), toutes les tuiles posées dessus reviennent dans la pioche.
+- Si tout le sac est sur la grille, une nouvelle grille arrive et les tuiles reviennent : on ne perd plus une épreuve faute de tuiles.
+- Palimpseste : les tuiles restées sur la grille gardée ne sont plus aussi dans la pioche.
 
 ## v1.4.2 : effets des tuiles expliqués
 
