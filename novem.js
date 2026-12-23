@@ -1,4 +1,4 @@
-/* NOVEM v1.4.4 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.4.5 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.4.4';
+N.VERSION = '1.4.5';
 
 (function () {
   function xmur3(str) {
@@ -4729,8 +4729,13 @@ void main(){
     }
     await U.wait(240);
     U.sel = [];
+    // v1.4.5 : avec un petit sac, une tuile défaussée peut revenir aussitôt en main. L'animation la laissait transparente
+    // et hors de la main : on jette donc l'ancien élément, et paintHand en recrée un neuf, bien visible.
+    for (const uid of sel) { const el = U.handEls.get(uid); if (el) { el.remove(); U.handEls.delete(uid); } }
+    const back = run.B ? sel.filter((uid) => run.B.hand.includes(uid)).length : 0;
     if (res.free) U.toast('Défausse gratuite : tuiles mortes.');
-    U.quickEvents(res.ev);
+    if (back) U.toast('Pioche vide : ' + (back > 1 ? '<k>' + back + ' tuiles défaussées</k> reviennent' : '<k>une tuile défaussée</k> revient') + ' dans ta main.', 'long');
+    U.quickEvents(back ? res.ev.filter((e) => e.t !== 'reshuffle') : res.ev);
     U.busy = false;
     U.paintHud(); U.paintHand(); U.paintBoard(); U.paintActions(); U.paintTbar();
     U.save();
