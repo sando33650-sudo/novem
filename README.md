@@ -1,4 +1,4 @@
-# NOVEM — Sudoku roguelike · v1.4.3
+# NOVEM — Sudoku roguelike · v1.4.4
 
 Gravis les neuf sphères célestes : pose des tuiles sur une grille de sudoku, complète rangées, colonnes et régions, et fais exploser ton score (Chips × Mult) grâce aux talismans, arcanes, astres et reliques. Jeu inspiré de la structure de Balatro (épreuves, boutique, gardiens, synergies), avec ses propres règles, sa direction artistique, sa musique et ses sons.
 
@@ -23,8 +23,19 @@ Remarques :
 - Chaque sphère compte 3 épreuves : Petite, Grande et un **Gardien** maudit. Atteins l'objectif avant d'avoir épuisé tes mains.
 - Touche une tuile puis une case (ou glisse-la). Le chiffre doit être celui de la solution ; une erreur coûte une défausse (ou détruit la tuile).
 - Pose jusqu'à 5 tuiles puis **Jouer**. Chaque rangée, colonne ou carré complété fait marquer ses 9 cases.
-- Figures : Pose simple, Ligne, Carré, Trio, Croix, Ligne et carré, Double, Quatuor, Triple, Quadruple, Quintette, Plénitude.
+- Figures : Pose simple, Ligne, Carré, Trio, Croix, Ligne et carré, Double, Quatuor, Triple, Quadruple, Grande ligne, Quintette, Diagonale, Quatre coins, Plénitude.
 - Entre les épreuves, le **Bazar céleste** vend talismans, arcanes, astres, éclipses, reliques et paquets.
+
+## v1.4.4 : carrés alignés
+
+- **Trois nouvelles figures**, 15 au total. Elles comptent quand la main termine au moins un carré de l'alignement ; les autres peuvent déjà être pleins :
+  - **Grande ligne** (110 × 9) : 3 carrés pleins à l'horizontale ou à la verticale ;
+  - **Diagonale** (125 × 10) : 3 carrés pleins en diagonale ;
+  - **Quatre coins** (140 × 11) : les 4 carrés de coin pleins.
+- Leurs Astres : Uranus, Neptunus, Iuno. Les carrés concernés s'illuminent avant et pendant le coup.
+- L'Œil et La Bouche : si un coup vaut plusieurs figures, le jeu retient celle que le Gardien autorise au lieu de refuser la main.
+- **Valeur réelle des talismans** : Fonderie, Écho, Monomanie, Dépouillement, Thésauriseur, Crescendo et Brevet affichent leur bonus actuel sur la carte et dans leur fiche. La fiche donne aussi le total des multiplicateurs de tous les talismans.
+- Le mot « unité » disparaît des talismans, remplacé par « ligne, colonne ou carré » (Sablier d'argent, Élan, Astrologue, Diptyque, Trinité, Grand Architecte).
 
 ## v1.4.3 : plus jamais à court de tuiles
 

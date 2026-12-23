@@ -1,4 +1,4 @@
-/* NOVEM v1.4.3 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.4.4 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.4.3';
+N.VERSION = '1.4.4';
 
 (function () {
   function xmur3(str) {
@@ -422,13 +422,25 @@ N.VERSION = '1.4.3';
     { k: 'qua', n: 'Quatuor', c: 60, m: 5, lc: 25, lm: 3, d: 'Pose 4 tuiles du même chiffre dans la même main.', astre: 'pallas', acc: 4 },
     { k: 'tri', n: 'Triple', c: 70, m: 5, lc: 30, lm: 3, d: 'Complète 3 lignes ou carrés en même temps.', astre: 'saturnus' },
     { k: 'con', n: 'Quadruple', c: 100, m: 8, lc: 40, lm: 4, d: 'Complète 4 lignes ou carrés en même temps, ou plus.', astre: 'firmamentum' },
+    { k: 'gli', n: 'Grande ligne', c: 110, m: 9, lc: 40, lm: 4, d: 'Aligne 3 carrés pleins, à l’horizontale ou à la verticale. Ton coup doit terminer l’un d’eux.', astre: 'uranus', al: [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8]] },
     { k: 'qui', n: 'Quintette', c: 120, m: 9, lc: 40, lm: 4, d: 'Pose 5 tuiles du même chiffre (ou plus) dans la même main.', astre: 'ceres', acc: 5 },
+    { k: 'dia', n: 'Diagonale', c: 125, m: 10, lc: 45, lm: 4, d: 'Aligne 3 carrés pleins en diagonale. Ton coup doit terminer l’un d’eux.', astre: 'neptunus', al: [[0, 4, 8], [2, 4, 6]] },
+    { k: 'coi', n: 'Quatre coins', c: 140, m: 11, lc: 45, lm: 5, d: 'Remplis les 4 carrés des coins de la grille. Ton coup doit terminer l’un d’eux.', astre: 'iuno', al: [[0, 2, 6, 8]] },
     { k: 'ple', n: 'Plénitude', c: 150, m: 12, lc: 50, lm: 5, d: 'Remplis les dernières cases de la grille : elle est complète.', astre: 'primum' },
   ];
   // Accords : 3, 4, 5 tuiles (ou plus) du même chiffre posées dans une même main
   N.ACC_FIG = (n) => (n >= 5 ? 'qui' : n === 4 ? 'qua' : n === 3 ? 'tio' : null);
   N.figLabel = (fk, accD) => N.FIG_BY[fk].n + (accD && N.FIG_BY[fk].acc ? ' de ' + accD : '');
   N.FIG_BY = by(N.FIGS);
+  // v1.4.4 : figures de carrés alignés. La main doit compléter au moins un carré de l'alignement ; `full(b)` dit si le carré b est plein.
+  N.alignments = function (done, full) {
+    const out = [];
+    if (done.length) for (const f of N.FIGS) if (f.al) {
+      const sets = f.al.filter((bs) => bs.some((b) => done.includes(b)) && bs.every(full));
+      if (sets.length) out.push({ k: f.k, boxes: Array.from(new Set([].concat(...sets))) });
+    }
+    return out;
+  };
   N.classify = function (k, full) {
     if (full) return 'ple';
     const n = k.r + k.c + k.b;
@@ -661,7 +673,7 @@ N.VERSION = '1.4.3';
     { id: 'as_epees', n: 'As d’Épées', mark: 'As', icon: 'sword', d: 'Choisis 1 tuile : <k>3 tuiles</k> au hasard de ton sac prennent son chiffre.', sel: [1, 1], use: (run, t, ev) => E().converge(run, t[0], 3, ev) },
   ];
 
-  const AST_NAMES = { vesta: 'Vesta', pallas: 'Pallas', ceres: 'Cérès', luna: 'Luna', mercurius: 'Mercurius', venus: 'Venus', sol: 'Sol', mars: 'Mars', iuppiter: 'Iuppiter', saturnus: 'Saturnus', firmamentum: 'Firmamentum', primum: 'Primum Mobile' };
+  const AST_NAMES = { vesta: 'Vesta', pallas: 'Pallas', ceres: 'Cérès', uranus: 'Uranus', neptunus: 'Neptunus', iuno: 'Iuno', luna: 'Luna', mercurius: 'Mercurius', venus: 'Venus', sol: 'Sol', mars: 'Mars', iuppiter: 'Iuppiter', saturnus: 'Saturnus', firmamentum: 'Firmamentum', primum: 'Primum Mobile' };
   N.AST = N.FIGS.map((f) => ({
     id: f.astre, n: AST_NAMES[f.astre], fk: f.k, icon: 'planet-' + f.astre,
     d: `<k>+1 niveau</k> pour <k>${f.n}</k> : <c>+${f.lc} Chips</c> et <m>+${f.lm} Mult</m>.`,
@@ -925,7 +937,7 @@ N.VERSION = '1.4.3';
   tal('premiers', 'Nombres premiers', 2, 6, 'prime', 'Chaque 2, 3, 5 ou 7 qui marque : <m>+2 Mult</m>.', { tile: (c, s, i) => { if (i.d === 2 || i.d === 3 || i.d === 5 || i.d === 7) c.mult(2); } });
   tal('carres', 'Carrés parfaits', 2, 6, 'square2', 'Chaque 1, 4 ou 9 qui marque : <c>+15 Chips</c>.', { tile: (c, s, i) => { if (i.d === 1 || i.d === 4 || i.d === 9) c.chips(15); } });
   tal('septieme', 'Septième ciel', 2, 7, 'digit:7', 'Chaque 7 posé qui marque : <x>×1,5 Mult</x>.', { tile: (c, s, i) => { if (i.placed && i.d === 7) c.xmult(1.5); } });
-  tal('elan', 'Élan', 2, 6, 'arrowup', (s) => 'Gagne <m>+2 Mult</m> à chaque main qui complète une unité, retombe à 0 sinon.' + cur(s, 'm'), { v: 0, before: (c, s) => { s.v = c.n ? (s.v || 0) + 2 : 0; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
+  tal('elan', 'Élan', 2, 6, 'arrowup', (s) => 'Gagne <m>+2 Mult</m> à chaque main qui complète une ligne, une colonne ou un carré. Retombe à 0 sinon.' + cur(s, 'm'), { v: 0, before: (c, s) => { s.v = c.n ? (s.v || 0) + 2 : 0; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
   tal('collection', 'Collectionneur', 2, 6, 'gem', (s) => 'Gagne <m>+1 Mult</m> par carré complété.' + cur(s, 'm'), { v: 0, before: (c, s) => { s.v = (s.v || 0) + c.counts.b; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
   tal('archiviste', 'Archiviste', 2, 6, 'scroll', (s) => 'Gagne <c>+6 Chips</c> par rangée ou colonne complétée.' + cur(s, 'c'), { v: 0, before: (c, s) => { s.v = (s.v || 0) + 6 * (c.counts.r + c.counts.c); }, main: (c, s) => { if (s.v) c.chips(s.v); } });
   tal('besace', 'Besace', 2, 6, 'satchel', '<k>+1</k> taille de main.', { mods: { hand: 1 } });
@@ -934,7 +946,7 @@ N.VERSION = '1.4.3';
   tal('fer_cheval', 'Fer à cheval', 2, 6, 'horseshoe', 'Double toutes les probabilités.', { prob: 2 });
   tal('diapason', 'Diapason', 2, 6, 'fork', 'La première tuile posée se déclenche <k>2 fois de plus</k>.', { retrig: (c, s, i) => (i.placed && i.cell === c.placed[0].cell ? 2 : 0) });
   tal('cartomancien', 'Cartomancien', 2, 6, 'cards', 'Crée un <k>Arcane</k> au début de chaque épreuve (si place).', { blind: (run, s, ev) => N.E.createRandomCons(run, 'arc', ev, s) });
-  tal('astrologue', 'Astrologue', 2, 6, 'telescope', 'Quand une main complète 3 unités ou plus, crée l’<k>Astre</k> de sa figure (si place).', { after: (c, s) => { if (c.n >= 3) N.E.createCons(c.run, 'ast', N.FIG_BY[c.fk].astre, c.ev, s); } });
+  tal('astrologue', 'Astrologue', 2, 6, 'telescope', 'Quand une main complète au moins 3 lignes, colonnes ou carrés, crée l’<k>Astre</k> de sa figure (si place).', { after: (c, s) => { if (c.n >= 3) N.E.createCons(c.run, 'ast', N.FIG_BY[c.fk].astre, c.ev, s); } });
   tal('visionnaire', 'Visionnaire', 2, 6, 'eye', '1 chance sur 4 d’élever d’un niveau la figure jouée.', { before: (c, s) => { if (c.roll(1 / 4)) { N.E.levelUp(c.run, c.fk, 1); c.relevel(); c.note('Niveau +1'); } } });
   tal('charognard', 'Charognard', 2, 6, 'bones', (s) => 'Gagne <m>+2 Mult</m> par tuile détruite.' + cur(s, 'm'), { v: 0, destroyed: (run, s, n) => { s.v = (s.v || 0) + 2 * n; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
   tal('fou', 'Le Fou', 2, 5, 'jester', (s) => 'Gagne <m>+3 Mult</m> à chaque erreur.' + cur(s, 'm'), { v: 0, onMistake: (run, s) => { s.v = (s.v || 0) + 3; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
@@ -947,7 +959,7 @@ N.VERSION = '1.4.3';
   tal('mosaiste', 'Mosaïste', 2, 6, 'mosaic', '<m>+1 Mult</m> par tranche de 5 cases remplies.', { main: (c) => c.mult(Math.floor(c.filled / 5)) });
   tal('ponctuel', 'Ponctuel', 2, 5, 'clock', '<g>+$5</g> si l’épreuve est gagnée en 2 mains ou moins.', { cash: (run) => (run.B.playIdx <= 2 ? 5 : 0) });
   tal('thesauriseur', 'Thésauriseur', 2, 6, 'chest', '<m>+2 Mult</m> par tranche de <g>$5</g> possédée.', { main: (c) => c.mult(2 * Math.floor(Math.max(0, c.run.money) / 5)) });
-  tal('duo', 'Diptyque', 2, 7, 'duo', '<x>×1,5 Mult</x> si la main complète exactement 2 unités.', { main: (c) => { if (c.n === 2) c.xmult(1.5); } });
+  tal('duo', 'Diptyque', 2, 7, 'duo', '<x>×1,5 Mult</x> si la main complète exactement 2 lignes, colonnes ou carrés.', { main: (c) => { if (c.n === 2) c.xmult(1.5); } });
   tal('crescendo', 'Crescendo', 2, 7, 'crescendo', '<x>×0,25 Mult</x> de plus par main déjà jouée dans l’épreuve (×1 à la première).', { main: (c) => { if (c.B.playIdx > 0) c.xmult(1 + 0.25 * c.B.playIdx); } });
   tal('joaillier', 'Joaillier', 2, 6, 'ring', 'Chaque tuile améliorée qui marque : <m>+3 Mult</m>.', { tile: (c, s, i) => { if (i.t && i.t.enh) c.mult(3); } });
   tal('kaleido', 'Kaléidoscope', 2, 6, 'prism', 'Chaque <k>Caméléon</k> qui marque : <x>×1,5 Mult</x>.', { tile: (c, s, i) => { if (i.t && i.t.enh === 'cam') c.xmult(1.5); } });
@@ -955,13 +967,13 @@ N.VERSION = '1.4.3';
   // ───────── Rares
   tal('saturne', 'Œil de Saturne', 3, 8, 'saturn', '<x>×2 Mult</x> si la main complète un carré.', { main: (c) => { if (c.counts.b) c.xmult(2); } });
   tal('croix_sud', 'Croix du Sud', 3, 8, 'southcross', '<x>×2 Mult</x> si la main complète une rangée et une colonne.', { main: (c) => { if (c.counts.r && c.counts.c) c.xmult(2); } });
-  tal('trinite', 'Trinité', 3, 8, 'trinity', '<x>×2 Mult</x> si la main complète 3 unités ou plus.', { main: (c) => { if (c.n >= 3) c.xmult(2); } });
-  tal('architecte', 'Grand Architecte', 3, 10, 'compass2', '<x>×1,5 Mult</x> par unité complétée.', { main: (c) => { for (let k = 0; k < c.n; k++) c.xmult(1.5); } });
+  tal('trinite', 'Trinité', 3, 8, 'trinity', '<x>×2 Mult</x> si la main complète au moins 3 lignes, colonnes ou carrés.', { main: (c) => { if (c.n >= 3) c.xmult(2); } });
+  tal('architecte', 'Grand Architecte', 3, 10, 'compass2', '<x>×1,5 Mult</x> pour chaque ligne, colonne ou carré que la main complète.', { main: (c) => { for (let k = 0; k < c.n; k++) c.xmult(1.5); } });
   tal('maitre', 'Coup de maître', 3, 8, 'target', '<x>×3 Mult</x> si une seule tuile est posée.', { main: (c) => { if (c.placed.length === 1) c.xmult(3); } });
   tal('nombre_or', 'Nombre d’or', 3, 9, 'phi', '<x>×1,6 Mult</x>.', { main: (c) => c.xmult(1.6) });
   tal('lo_shu', 'Lo Shu', 3, 8, 'turtle', '<x>×3 Mult</x> si la somme des tuiles posées vaut exactement 15.', { main: (c) => { if (c.sum === 15) c.xmult(3); } });
   tal('echo', 'Écho', 3, 10, 'echo', 'Copie la capacité du talisman situé à sa droite.', { copy: true });
-  tal('sablier', 'Sablier d’argent', 3, 8, 'hourglass', (s) => 'Gagne <x>×0,05 Mult</x> par unité complétée.' + cur(s, 'x'), { v: 1, before: (c, s) => { s.v = r2((s.v || 1) + 0.05 * c.n); }, main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); } });
+  tal('sablier', 'Sablier d’argent', 3, 8, 'hourglass', (s) => 'Son multiplicateur monte de <x>0,05</x> pour chaque ligne, colonne ou carré complété, et ne redescend jamais.' + cur(s, 'x'), { v: 1, before: (c, s) => { s.v = r2((s.v || 1) + 0.05 * c.n); }, main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); } });
   tal('astrolabe', 'Astrolabe', 3, 8, 'astrolabe', (s) => 'Gagne <x>×0,1 Mult</x> par Astre utilisé.' + cur(s, 'x'), { v: 1, consUsed: (run, s, kind) => { if (kind === 'ast') s.v = r2((s.v || 1) + 0.1); }, main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); } });
   tal('carillon', 'Carillon', 3, 10, 'bell', 'Les cases des carrés complétés se déclenchent <k>une fois de plus</k>.', { retrig: (c, s, i) => (i.src === 'unit' && i.u >= 18 ? 1 : 0) });
   tal('hydre', 'Hydre', 3, 9, 'hydra', 'Les tuiles posées se déclenchent <k>une fois de plus</k>.', { retrig: (c, s, i) => (i.placed ? 1 : 0) });
@@ -1001,7 +1013,7 @@ N.VERSION = '1.4.3';
   tal('monomanie', 'Monomanie', 2, 6, 'obsession', '<m>+2 Mult</m> par tuile de ton <k>chiffre favori</k> (le plus nombreux de ton sac).', { main: (c) => c.mult(2 * N.E.favCount(c.run)) });
   tal('depouillement', 'Dépouillement', 2, 6, 'leaf', '<m>+3 Mult</m> par tuile de moins que 45 dans ton sac.', { main: (c) => c.mult(3 * Math.max(0, 45 - c.run.tiles.length)) });
   tal('neuvaine', 'Neuvaine', 2, 6, 'nine', '<g>+$1</g> par <k>9</k> de ton sac à la fin de chaque épreuve (max. <g>$8</g>).', { cash: (run) => Math.min(8, N.E.bagCount(run, 9)) });
-  tal('fonderie', 'Fonderie', 2, 7, 'anvil', '<x>×0,25 Mult</x> par tuile de <k>Fer</k> dans ton sac.', { main: (c) => { const n = N.E.enhCount(c.run, 'fer'); if (n) c.xmult(r2(1 + 0.25 * n)); } });
+  tal('fonderie', 'Fonderie', 2, 7, 'anvil', 'Commence à <x>×1 Mult</x> et monte de <x>0,25</x> par tuile de <k>Fer</k> dans ton sac.', { main: (c) => { const n = N.E.enhCount(c.run, 'fer'); if (n) c.xmult(r2(1 + 0.25 * n)); } });
   tal('copiste', 'Copiste', 2, 6, 'scribe', (s) => 'Gagne <x>×0,2 Mult</x> chaque fois qu’une tuile rejoint ton sac.' + cur(s, 'x'), { v: 1, added: (run, s, n) => { s.v = r2((s.v || 1) + 0.2 * n); }, main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); } });
   tal('aimant', 'Aimant', 2, 6, 'magnet', 'Au début de chaque épreuve, une tuile au hasard de ton sac prend ton <k>chiffre favori</k>.', { blind: (run, s, ev, who) => N.E.magnet(run, ev, who) });
   tal('palimpseste', 'Palimpseste', 2, 7, 'palimpsest', 'La grille n’est plus remplacée entre les épreuves d’une même Sphère : la <k>Plénitude</k> devient atteignable.', {});
@@ -1021,6 +1033,42 @@ N.VERSION = '1.4.3';
 
   N.TALS = L;
   N.TAL_BY = Object.fromEntries(L.map((t) => [t.id, t]));
+  // v1.4.4 : valeur réelle, à l'instant, des talismans qui dépendent du sac, de l'argent ou de l'épreuve. u : x, m (Mult), g ($)
+  const pl = (n, a, b) => n + ' ' + (n > 1 ? b : a);
+  const LIVE = {
+    fonderie: (run) => { const n = N.E.enhCount(run, 'fer'); return { u: 'x', v: r2(1 + 0.25 * n), why: pl(n, 'tuile de Fer', 'tuiles de Fer') + ' dans ton sac' }; },
+    brevet: (run) => { const n = N.E.enhCount(run); return { u: 'x', v: n >= 16 ? 3 : 1, why: pl(n, 'tuile améliorée', 'tuiles améliorées') + ' sur 16' }; },
+    crescendo: (run) => { const n = run.B ? run.B.playIdx : 0; return { u: 'x', v: 1 + 0.25 * n, why: pl(n, 'main déjà jouée', 'mains déjà jouées') }; },
+    monomanie: (run) => { const n = N.E.favCount(run); return { u: 'm', v: 2 * n, why: pl(n, 'tuile', 'tuiles') + ' de ton chiffre favori, le ' + N.E.favDigit(run) }; },
+    depouillement: (run) => ({ u: 'm', v: 3 * Math.max(0, 45 - run.tiles.length), why: pl(run.tiles.length, 'tuile', 'tuiles') + ' dans ton sac' }),
+    thesauriseur: (run) => ({ u: 'm', v: 2 * Math.floor(Math.max(0, run.money) / 5), why: 'avec $' + run.money }),
+    neuvaine: (run) => { const n = N.E.bagCount(run, 9); return { u: 'g', v: Math.min(8, n), why: pl(n, 'tuile 9', 'tuiles 9') + ' dans ton sac' }; },
+    rentier: (run) => ({ u: 'g', v: Math.floor(Math.max(0, run.money) / 10), why: 'avec $' + run.money }),
+  };
+  N.talLive = function (run, s) {
+    if (!run || !s) return null;
+    const d = N.TAL_BY[s.id];
+    if (d.copy) {
+      const i = run.tals.indexOf(s), tg = i >= 0 ? N.E.resolve(run, i) : null;
+      if (!tg) return null;
+      const L = N.talLive(run, tg.s);
+      return L && L.u !== 'g' && tg.d.main ? { u: L.u, v: L.v, why: 'copie ' + tg.d.n } : null;
+    }
+    if (LIVE[d.id]) return LIVE[d.id](run);
+    if (d.v === undefined || !s.uid) return null;
+    return { u: d.v === 1 ? 'x' : d.id === 'archiviste' ? 'c' : 'm', v: s.v != null ? s.v : d.v, state: true };
+  };
+  // Tous les ×Mult permanents réunis (hors effets qui dépendent de la main jouée)
+  N.talTotal = function (run) {
+    let x = 1, n = 0;
+    run.tals.forEach((s) => {
+      if (N.E.talOff(run, s)) return;
+      const L = N.talLive(run, s);
+      if (L && L.u === 'x' && L.v > 1) { x *= L.v; n++; }
+      if (s.ed === 'ste') { x *= 1.5; n++; }
+    });
+    return { x, n };
+  };
   N.talDesc = (def, s) => (typeof def.d === 'function' ? def.d(s || { v: def.v }) : def.d);
 })();
 
@@ -1105,7 +1153,7 @@ N.VERSION = '1.4.3';
   ach('fig', 'trio', 'Premier Trio', 'trio', 'Joue un Trio : 3 tuiles du même chiffre.', () => F('tio') >= 1);
   ach('fig', 'quatuor', 'Quatuor', 'lectern', 'Joue un Quatuor.', () => F('qua') >= 1);
   ach('fig', 'quintette', 'Quintette', 'unison', 'Joue un Quintette.', () => F('qui') >= 1);
-  ach('fig', 'bestiaire', 'Bestiaire céleste', 'constel', 'Joue les 12 figures, sur l’ensemble de tes parties.', num(() => N.FIGS.filter((f) => F(f.k) > 0).length, 12));
+  ach('fig', 'bestiaire', 'Bestiaire céleste', 'constel', 'Joue les ' + N.FIGS.length + ' figures, sur l’ensemble de tes parties.', num(() => N.FIGS.filter((f) => F(f.k) > 0).length, N.FIGS.length));
   ach('fig', 'astronome', 'Astronome', 'telescope', 'Monte une figure au niveau 10.', num(() => st().maxLvl || 1, 10));
   ach('fig', 'choeur', 'Chef de chœur', 'baton', 'Joue 50 Trios, Quatuors ou Quintettes.', num(() => st().accords || 0, 50));
 
@@ -1652,7 +1700,8 @@ N.VERSION = '1.4.3';
     for (let i = 0; i < 81 && full; i++) if (!g.val[i] && !pend.has(i)) full = false;
     const counts = { r: 0, c: 0, b: 0 };
     for (const u of units) counts[S.unitType(u)]++;
-    return Object.assign({ units, counts, full }, E.accord(run, B.pend));
+    const align = N.alignments(units.filter((u) => u >= 18).map((u) => u - 18), (b) => S.UNITS[18 + b].every((i) => g.val[i] || pend.has(i)));
+    return Object.assign({ units, counts, full, align }, E.accord(run, B.pend));
   };
   // Accord : le plus grand groupe de tuiles posées du même chiffre (Miroir = 2, Tête-bêche : 6 = 9)
   E.accord = function (run, placed) {
@@ -1674,13 +1723,22 @@ N.VERSION = '1.4.3';
     const allSame = placed.length >= 3 && Object.keys(tiles).length === 1;
     return { acc, accN, accD, accCells, allSame };
   };
-  // Figure retenue : la meilleure entre celle des unités complétées et celle de l'accord
+  // Figure retenue : la meilleure entre celle des unités complétées, celle de l'accord et celles des carrés alignés
+  const alignOf = (comp, fk) => { const a = (comp.align || []).find((x) => x.k === fk); return a ? a.boxes : null; };
   E.figOf = function (run, comp) {
-    const geo = N.classify(comp.counts, comp.full);
+    let cands = [N.classify(comp.counts, comp.full)];
     const ak = N.ACC_FIG(comp.accN || 0);
-    if (!ak || geo === 'ple') return geo;
+    if (ak) cands.push(ak);
+    (comp.align || []).forEach((a) => cands.push(a.k));
+    // L'Œil et La Bouche : si le coup vaut plusieurs figures, on retient celle que le Gardien autorise
+    const B = run.B, boss = E.boss(run);
+    if (boss === 'oeil' || boss === 'bouche') {
+      const ok = cands.filter((fk) => fk === 'esq' || (boss === 'oeil' ? !B.figs[fk] : !B.onlyFig || B.onlyFig === fk));
+      if (ok.length) cands = ok;
+    }
+    if (cands.includes('ple')) return 'ple';
     const v = (fk) => { const b = E.figBase(run, fk); return b.c * b.m; };
-    return v(ak) > v(geo) ? ak : geo;
+    return cands.reduce((a, b) => (v(b) > v(a) ? b : a));
   };
   E.preview = function (run) {
     const B = run.B;
@@ -1688,7 +1746,7 @@ N.VERSION = '1.4.3';
     const comp = E.completed(run);
     const fk = E.figOf(run, comp);
     const b = E.figBase(run, fk);
-    return { fk, lvl: b.lvl, C: b.c, M: b.m, units: comp.units, full: comp.full, accD: N.FIG_BY[fk].acc ? comp.accD : 0, accCells: N.FIG_BY[fk].acc ? comp.accCells : null };
+    return { fk, lvl: b.lvl, C: b.c, M: b.m, units: comp.units, full: comp.full, accD: N.FIG_BY[fk].acc ? comp.accD : 0, accCells: N.FIG_BY[fk].acc ? comp.accCells : null, align: alignOf(comp, fk) };
   };
 
   // ───────────────────────── Score d'une main
@@ -1802,7 +1860,7 @@ N.VERSION = '1.4.3';
     B.pend = [];
     if (boss === 'bras' && run.figs[fk].lvl > 1) { run.figs[fk].lvl--; ev.push({ t: 'n', text: N.FIG_BY[fk].n + ' −1 niveau', s: { k: 'boss' } }); }
     const c = makeCtx(run, fk, comp, placed, ev);
-    ev.push({ t: 'fig', fk, lvl: c.lvl, C: c.C, M: c.M, accD: N.FIG_BY[fk].acc ? c.accD : 0 });
+    ev.push({ t: 'fig', fk, lvl: c.lvl, C: c.C, M: c.M, accD: N.FIG_BY[fk].acc ? c.accD : 0, align: alignOf(comp, fk) });
     for (const x of placed) { const t = E.tile(run, x.uid); if (t && t.seal === 'or') c.money(3, { k: 'cell', cell: x.cell }); }
     if (boss === 'dent') c.money(-placed.length, { k: 'boss' });
     eachTal(run, false, (d, s) => { if (d.before) { c.cur = src(s); d.before(c, s); } });
@@ -2714,6 +2772,9 @@ N.VERSION = '1.4.3';
     vesta: `<circle cx="12" cy="12" r="6.8" fill="#cdbfe0"/><circle cx="9.6" cy="10.2" r="1.5" fill="#a796c2"/><circle cx="14.2" cy="14.4" r="2" fill="#a796c2"/><path d="M6 15c3 1.5 8 1.5 12-1" stroke="#efe6ff" stroke-width="1" fill="none"/>`,
     pallas: `<path d="M6 10.5c1-4 5-6 8.5-5s5.5 4.5 4 8.5-5.5 6-9 4.5S5 14.5 6 10.5z" fill="#9fb4c8"/><circle cx="10" cy="10.5" r="1.4" fill="#7b8fa6"/><circle cx="14.5" cy="14" r="1.8" fill="#7b8fa6"/>`,
     ceres: `<circle cx="12" cy="12" r="7.2" fill="#a89a8a"/><circle cx="9.5" cy="9.8" r="1.6" fill="#8a7c6c"/><circle cx="15" cy="13.2" r="1.3" fill="#fff6dc"/><circle cx="11" cy="15.6" r="1.8" fill="#8a7c6c"/>`,
+    uranus: `<ellipse cx="12" cy="12" rx="3" ry="11" transform="rotate(12 12 12)" stroke="#d8fbff" stroke-width="1.3" fill="none"/><circle cx="12" cy="12" r="6.6" fill="#8fdbe0"/><path d="M6 10.5c4 1.2 8 1.2 12 0" stroke="#c4f2f4" stroke-width="1.2" fill="none"/>`,
+    neptunus: `<circle cx="12" cy="12" r="8" fill="#4a78e0"/><path d="M4.6 9.5c5 1.6 10 1.6 14.8 0M4.4 14.5c5 1.6 10 1.6 15.2 0" stroke="#8fb0ff" stroke-width="1.2" fill="none"/><ellipse cx="14.5" cy="12" rx="2.2" ry="1.2" fill="#2c4fa8"/>`,
+    iuno: `<path d="M5 11.5c.5-4 4-6.500 8-6s6.500 3.500 6 7.500-3.500 6-7.500 5.800S4.500 15.500 5 11.500z" fill="#d9a7a0"/><circle cx="10" cy="10" r="1.700" fill="#b07a74"/><circle cx="14.800" cy="13.500" r="1.300" fill="#b07a74"/><circle cx="11" cy="15.500" r="1" fill="#f3d3cd"/>`,
     primum: `<circle cx="12" cy="12" r="10" stroke="#ffe9a8" stroke-width="1.2" fill="none"/><circle cx="12" cy="12" r="7" stroke="#ffd36b" stroke-width="1.2" fill="none"/><circle cx="12" cy="12" r="4" stroke="#ffb84a" stroke-width="1.2" fill="none"/><circle cx="12" cy="12" r="1.8" fill="#fff"/>`,
   };
 
@@ -3547,17 +3608,15 @@ void main(){
   };
 
   // ───── Cartes
-  const valType = (d) => (d.v === 1 ? 'x' : d.id === 'archiviste' ? 'c' : 'm');
   U.talCard = function (s, o) {
     o = o || {};
     const d = N.TAL_BY[s.id];
     const el = h('div.card' + (s.ed ? '.ed-' + s.ed : ''), { 'data-uid': s.uid || '' });
     el.style.setProperty('--rc', N.RAR[d.r].col);
     el.innerHTML = `<div class="ic">${N.icon(d.icon)}</div><div class="nm">${N.esc(d.n)}</div>`;
-    if (d.v !== undefined && s.uid && !o.noval) {
-      const t = valType(d);
-      const v = s.v != null ? s.v : d.v;
-      if ((t === 'x' && v > 1) || (t !== 'x' && v > 0)) el.append(h('span.val' + (t === 'x' ? '.x' : t === 'c' ? '.c' : ''), { text: t === 'x' ? '×' + N.fmtM(v) : '+' + N.fmt(v) }));
+    if (s.uid && !o.noval) {
+      const L = N.talLive(U.run, s) || (d.v !== undefined ? N.talLive({ tals: [] }, s) : null);
+      if (L && L.u !== 'g' && L.v > (L.u === 'x' ? 1 : 0)) el.append(h('span.val' + (L.u === 'x' ? '.x' : L.u === 'c' ? '.c' : ''), { text: L.u === 'x' ? '×' + N.fmtM(L.v) : '+' + N.fmt(L.v) }));
     }
     if (s.eternal) el.classList.add('etern');
     if (o.off) el.classList.add('off');
@@ -3607,6 +3666,15 @@ void main(){
     const box = h('div');
     box.append(U.infoHead(U.talCard(s), d.n, tags));
     box.append(h('div.desc', { html: U.rich(N.talDesc(d, s)) + (s.ed ? '<br><span class="tx-i">Édition ' + N.EDS[s.ed].n + ' : </span>' + U.rich(N.EDS[s.ed].tal || N.EDS[s.ed].d) : '') }));
+    // valeur réelle à l'instant, et total des multiplicateurs
+    const run = U.run;
+    if (run && (s.uid || run.phase === 'shop' || run.phase === 'pack')) {
+      const L = N.talLive(run, s);
+      const val = (x) => (x.u === 'x' ? '<x>×' + N.fmtM(x.v) + ' Mult</x>' : x.u === 'g' ? '<g>+$' + x.v + '</g>' : '<m>+' + N.fmt(x.v) + ' Mult</m>');
+      if (L && !L.state) box.append(h('div.desc.live', { html: U.rich((s.uid ? 'En ce moment : ' : 'Avec ta partie actuelle : ') + val(L) + ' <i>(' + L.why + ')</i>') }));
+      const T = s.uid && run.tals.includes(s) ? N.talTotal(run) : null;
+      if (T && T.n > 1) box.append(h('div.desc.live', { html: U.rich('Tous tes talismans réunis : <x>×' + N.fmtM(Math.round(T.x * 10) / 10) + ' Mult</x> <i>(sans les bonus qui dépendent de ta main)</i>') }));
+    }
     return box;
   };
   U.consInfo = function (c) {
@@ -4155,11 +4223,13 @@ void main(){
     // cases dorées : tout ce que le coup en préparation va compléter ; anneau : les tuiles de l'accord (Trio et plus)
     const will = new Set();
     const acc = (pv && pv.accCells) || new Set();
+    const al = new Set(); // carrés déjà pleins qui participent à une Grande ligne, une Diagonale ou Quatre coins
+    if (pv && pv.align) pv.align.forEach((b) => S.UNITS[18 + b].forEach((i) => al.add(i)));
     if (pv) {
       if (pv.full) for (let i = 0; i < 81; i++) will.add(i);
       else pv.units.forEach((u) => S.UNITS[u].forEach((i) => will.add(i)));
     }
-    for (let i = 0; i < 81; i++) if (U.cells[i]) { U.cells[i].classList.toggle('will', will.has(i)); U.cells[i].classList.toggle('accw', acc.has(i)); }
+    for (let i = 0; i < 81; i++) if (U.cells[i]) { U.cells[i].classList.toggle('will', will.has(i)); U.cells[i].classList.toggle('accw', acc.has(i)); U.cells[i].classList.toggle('alw', al.has(i)); }
   };
 
   // ───── Main du joueur
@@ -4521,6 +4591,7 @@ void main(){
         case 'fig': {
           U.setFig(N.figLabel(e.fk, e.accD), e.lvl, e.C, e.M, false, e.fk);
           [R.figname, R.fig2].forEach((x) => { if (x) { x.classList.remove('figpop'); void x.offsetWidth; x.classList.add('figpop'); } });
+          if (e.align) e.align.forEach((b) => unitFlash(18 + b));
           U.sfx('card');
           await U.wait(U.fast ? 10 : base * 2.2);
           break;
@@ -5127,6 +5198,10 @@ void main(){
     tio: { a: [RC(1, 1), RC(4, 7), RC(7, 4)] },
     qua: { a: [RC(0, 2), RC(3, 7), RC(5, 4), RC(8, 0)] },
     qui: { a: [RC(0, 4), RC(2, 1), RC(4, 7), RC(6, 3), RC(8, 8)] },
+    // carrés alignés
+    gli: { b: [3, 4, 5] },
+    dia: { b: [0, 4, 8] },
+    coi: { b: [0, 2, 6, 8] },
   };
   N.figPicto = function (fk, px) {
     const ex = N.FIG_EX[fk] || {};
@@ -5170,7 +5245,7 @@ void main(){
     return list;
   };
   U.figIntro = function () {
-    return h('p.figintro', { html: U.rich('Une <k>figure</k>, c’est ce que tu réalises en <k>un seul coup</k>. Soit tu complètes des <k>lignes</k> (rangées ou colonnes) et des <k>carrés</k> 3×3 : plus il y en a à la fois, plus elle rapporte. Soit tu poses plusieurs tuiles du <k>même chiffre</k> (Trio, Quatuor, Quintette) : chacune va dans sa propre rangée, sa colonne et son carré. Si un coup réussit les deux, la figure la plus forte compte. Elle donne des <c>Chips</c> et un <m>Mult</m> de base ; les Astres la font monter de niveau.') });
+    return h('p.figintro', { html: U.rich('Une <k>figure</k>, c’est ce que tu réalises en <k>un seul coup</k>. Soit tu complètes des <k>lignes</k> (rangées ou colonnes) et des <k>carrés</k> 3×3 : plus il y en a à la fois, plus elle rapporte. Soit tu poses plusieurs tuiles du <k>même chiffre</k> (Trio, Quatuor, Quintette) : chacune va dans sa propre rangée, sa colonne et son carré. Trois carrés pleins <k>alignés</k> ou en <k>diagonale</k>, ou les <k>quatre coins</k>, forment aussi une figure au moment où ton coup termine l’un de ces carrés. Si un coup réussit plusieurs figures, la plus forte compte. Elle donne des <c>Chips</c> et un <m>Mult</m> de base ; les Astres la font monter de niveau.') });
   };
   U.openFigures = function (hl) {
     const body = h('div.mb');
@@ -5290,16 +5365,16 @@ void main(){
       win: '<k>Ligne !</k> Les 9 cases de la rangée ont toutes marqué. Leurs <c>Chips</c> s’additionnent, puis sont multipliés par le <m>Mult</m> : c’est ton score.' },
     { fk: 'blo', title: 'Le carré', T: [RC(0, 6), RC(1, 8), RC(2, 7)], goals: [20],
       say: 'Un carré 3×3 rempli compte aussi. <k>Complète le carré doré</k>, puis joue.',
-      win: '<k>Carré !</k> Une ligne ou un carré : une seule unité complétée en un coup.' },
+      win: '<k>Carré !</k> Une ligne ou un carré : un seul élément complété en un coup.' },
     { fk: 'tio', title: 'Le trio', acc: 3, goals: [],
       say: 'Trois tuiles du <k>même chiffre</k> posées dans une seule main forment un <k>Trio</k>, même sans rien compléter. Comme au sudoku, chacune va dans sa propre rangée, sa colonne et son carré. <k>Pose tes trois {d} sur les cases dorées</k>, puis joue.',
       win: '<k>Trio !</k> Plus ton sac contient d’un même chiffre, plus ces figures reviennent : <k>Quatuor</k> pour 4 tuiles, <k>Quintette</k> pour 5. La grille s’adapte à ton sac et laisse plus de cases vides pour tes chiffres nombreux.' },
     { fk: 'cro', title: 'La croix', T: [RC(1, 2), RC(6, 2), RC(6, 7)], goals: [6, 11],
       say: 'Complète <k>en un seul coup</k> la rangée et la colonne dorées. Elles se croisent sur une case.',
-      win: '<k>Croix !</k> Deux unités d’un coup : la figure vaut bien plus qu’une Ligne.' },
+      win: '<k>Croix !</k> Une rangée et une colonne d’un coup : la figure vaut bien plus qu’une Ligne.' },
     { fk: 'tri', title: 'Le triple', T: [RC(4, 4), RC(4, 0), RC(0, 4), RC(3, 5)], goals: [4, 13, 22],
       say: 'Une rangée, une colonne et un carré passent par la même case. <k>Complète les trois en un seul coup.</k>',
-      win: '<k>Triple !</k> Plus tu complètes d’unités en un coup, plus ça rapporte : Double, Triple, Quadruple…' },
+      win: '<k>Triple !</k> Plus tu complètes de lignes et de carrés en un coup, plus ça rapporte : Double, Triple, Quadruple…' },
     { fk: 'ple', title: 'La plénitude', T: [RC(1, 1), RC(4, 4), RC(7, 7)], goals: 'all',
       say: 'Il ne reste que trois cases dans toute la grille. <k>Remplis-les toutes en un seul coup</k> pour la figure suprême.',
       win: '<k>Plénitude !</k> Toute la grille d’un coup : la meilleure figure du jeu, et une grille neuve en prime.' },
@@ -5866,25 +5941,24 @@ void main(){
     U.flushAch && U.flushAch();
     // nouveautés de la version : une seule fois, pour les joueurs qui avaient déjà joué
     const P = N.Profile.data;
-    if (P.news !== '1.4' && (P.stats.runs > 0 || P.stats.plays > 0)) { P.news = '1.4'; N.Profile.save(true); setTimeout(() => U.openNews(), 700); }
-    else if (P.news !== '1.4') { P.news = '1.4'; N.Profile.save(); }
+    if (P.news !== '1.4.4' && (P.stats.runs > 0 || P.stats.plays > 0)) { P.news = '1.4.4'; N.Profile.save(true); setTimeout(() => U.openNews(), 700); }
+    else if (P.news !== '1.4.4') { P.news = '1.4.4'; N.Profile.save(); }
   };
   U.openNews = function () {
-    const li = (t) => h('li', { html: U.rich(t) });
     const body = h('div.mb', null, [
-      h('ul.newslist', null, [
-        li('<k>Trio, Quatuor, Quintette</k> : poser 3, 4 ou 5 tuiles du même chiffre dans une main forme une figure. Chacune va dans sa rangée, sa colonne et son carré, comme au sudoku.'),
-        li('<k>La grille s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle lui laisse de cases vides. Si plus aucune tuile ne trouve sa place, une nouvelle grille arrive.'),
-        li('<k>26 talismans</k>, <k>3 tuiles</k> (Miroir, Ambre, Bouture) et les <k>4 As</k> des Arcanes. Le talisman <k>Palimpseste</k> rend la Plénitude atteignable.'),
-        li('<k>12 défis</k> et <k>43 succès</k>, dans le menu principal.'),
-      ]),
-      h('p.tx-i', { text: 'Ta progression et ta partie en cours sont conservées.' }),
+      h('p.figintro', { html: U.rich('Trois <k>nouvelles figures</k> avec des carrés. Elles comptent quand ton coup termine l’un de ces carrés, même si les autres étaient déjà pleins.') }),
+      h('div.newsfigs', null, N.FIGS.filter((f) => f.al).map((f) => h('div.fig', null, [
+        h('div.fp', { html: N.figPicto(f.k, 54) }),
+        h('div.ft', null, [h('div.fn', null, h('b', { text: f.n })), h('p', { text: f.d })]),
+        h('div.fs', { html: '<span class="c">' + f.c + '</span><span class="x">×</span><span class="m">' + f.m + '</span>' }),
+      ]))),
+      h('p.tx-i', { text: 'Leurs Astres sont Uranus, Neptunus et Iuno. Ta progression et ta partie en cours sont conservées.' }),
       h('div.menu', { style: { width: '100%', flexDirection: 'row', marginTop: '8px' } }, [
-        h('button.btn.ghost', { text: 'Voir les défis', style: { flex: 1 }, on: { click: () => { U.closeModal(true); U.openChallenges(); } } }),
-        h('button.btn.gold', { text: 'Leçon du Trio', style: { flex: 1 }, on: { click: () => { U.closeModal(true); U.startLessons(2); } } }),
+        h('button.btn.ghost', { text: 'Voir tout', style: { flex: 1 }, on: { click: () => { U.closeModal(true); U.openFigures(); } } }),
+        h('button.btn.gold', { text: 'Compris', style: { flex: 1 }, on: { click: () => U.closeModal(true) } }),
       ]),
     ]);
-    U.modal('Nouveautés de la v1.4', body);
+    U.modal('Nouveautés', body);
   };
 
   // ───── Nouvelle partie
@@ -6151,10 +6225,11 @@ void main(){
     sec('Jouer une main', 'Pose jusqu’à <k>5 tuiles</k>, puis touche <k>Jouer</k>. Les tuiles posées marquent leur valeur en Chips. Chaque <k>rangée, colonne ou carré 3×3</k> que tu complètes fait marquer ses neuf cases, et une même case peut marquer plusieurs fois. Pendant que tu poses, les cases <k>dorées</k> montrent ce que ton coup va compléter.');
     sec('Les figures', 'Ce que tu complètes en <k>un seul coup</k> donne ta <k>figure</k>, avec ses Chips et son Mult de base. Plus tu complètes de lignes et de carrés à la fois, plus elle rapporte. Les Astres les font monter de niveau.', U.figList({ px: 48 }));
     sec('Trio, Quatuor, Quintette', 'Poser plusieurs tuiles du <k>même chiffre</k> dans une seule main forme aussi une figure : <k>Trio</k> (3), <k>Quatuor</k> (4), <k>Quintette</k> (5). Comme au sudoku, elles vont chacune dans leur rangée, leur colonne et leur carré. La grille <k>s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle laisse de cases vides pour lui. Et si plus aucune de tes tuiles ne trouve sa place, une nouvelle grille arrive.');
+    sec('Carrés alignés', 'Trois carrés pleins côte à côte ou l’un sous l’autre forment une <k>Grande ligne</k>, trois en biais une <k>Diagonale</k>, et les quatre coins de la grille les <k>Quatre coins</k>. Tu peux les remplir en plusieurs mains : la figure compte au moment où ton coup termine l’un de ces carrés.');
     sec('Ta pioche', 'Chaque épreuve commence avec tout ton sac mélangé. Les tuiles que tu poses restent sur la grille. Si ta pioche se vide, les tuiles des <k>lignes, colonnes et carrés déjà terminés</k> reviennent dans ta pioche (la case garde son chiffre). Quand une grille est remplacée, après une Plénitude par exemple, <k>toutes</k> ses tuiles reviennent.');
     sec('Chips × Mult', 'Score d’une main = <c>Chips</c> × <m>Mult</m>. Les talismans ajoutent des Chips, du Mult (<m>+</m>) ou le multiplient (<x>×</x>) : c’est là que les scores explosent.');
     sec('Défausser', 'Sélectionne jusqu’à 5 tuiles et touche <k>Défausser</k> pour en piocher d’autres. Une tuile <k>morte</k> (son chiffre ne manque plus nulle part) se défausse gratuitement.');
-    sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque unité complétée qui la contient. Touche une tuile dans <k>Mes tuiles</k> pour lire son effet, ou ouvre <k>Effets des tuiles</k> (menu Pause ou Comment jouer) pour la liste complète.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(3, 'mir'), T(6, 'amb'), T(2, 'bou'), T(9, null, 'rouge')));
+    sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque ligne, colonne ou carré complété qui la contient. Touche une tuile dans <k>Mes tuiles</k> pour lire son effet, ou ouvre <k>Effets des tuiles</k> (menu Pause ou Comment jouer) pour la liste complète.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(3, 'mir'), T(6, 'amb'), T(2, 'bou'), T(9, null, 'rouge')));
     sec('Le Bazar céleste', 'Entre deux épreuves : <k>Talismans</k> (effets permanents, 5 emplacements), <k>Arcanes</k> (modifient les tuiles), <k>Astres</k> (montent une figure), <k>Éclipses</k> (puissantes et risquées), <k>Reliques</k> (bonus pour toute la partie) et <k>Paquets</k>.');
     sec('Argent', 'Chaque épreuve rapporte une récompense, <g>$1</g> par main restante et des intérêts : <g>$1</g> par tranche de <g>$5</g> possédée (5 au maximum).');
     sec('Gardiens et présages', 'Chaque troisième épreuve est un <k>Gardien</k> avec une malédiction. Tu peux passer une Petite ou une Grande épreuve pour obtenir un <k>Présage</k>, mais tu renonces à sa récompense.');
