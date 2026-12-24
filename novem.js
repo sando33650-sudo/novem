@@ -1,4 +1,4 @@
-/* NOVEM v1.5.0 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.5.1 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.5.0';
+N.VERSION = '1.5.1';
 
 (function () {
   function xmur3(str) {
@@ -949,7 +949,7 @@ N.VERSION = '1.5.0';
   tal('astrologue', 'Astrologue', 2, 6, 'telescope', 'Quand une main complète au moins 3 lignes, colonnes ou carrés, crée l’<k>Astre</k> de sa figure (si place).', { after: (c, s) => { if (c.n >= 3) N.E.createCons(c.run, 'ast', N.FIG_BY[c.fk].astre, c.ev, s); } });
   tal('visionnaire', 'Visionnaire', 2, 6, 'eye', '1 chance sur 4 d’élever d’un niveau la figure jouée.', { before: (c, s) => { if (c.roll(1 / 4)) { N.E.levelUp(c.run, c.fk, 1); c.relevel(); c.note('Niveau +1'); } } });
   tal('charognard', 'Charognard', 2, 6, 'bones', (s) => 'Gagne <m>+2 Mult</m> par tuile détruite.' + cur(s, 'm'), { v: 0, destroyed: (run, s, n) => { s.v = (s.v || 0) + 2 * n; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
-  tal('fou', 'Le Fou', 2, 5, 'jester', (s) => 'Gagne <m>+3 Mult</m> à chaque erreur.' + cur(s, 'm'), { v: 0, onMistake: (run, s) => { s.v = (s.v || 0) + 3; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
+  tal('fou', 'Le Fou', 2, 5, 'jester', (s) => 'Gagne <m>+3 Mult</m> à chaque erreur (5 par épreuve au plus).' + cur(s, 'm'), { v: 0, blind: (run, s) => { s.n = 0; }, onMistake: (run, s) => { if ((s.n || 0) >= 5) return; s.n = (s.n || 0) + 1; s.v = (s.v || 0) + 3; }, main: (c, s) => { if (s.v) c.mult(s.v); } });
   tal('heritier', 'Héritier', 2, 4, 'egg', 'Gagne <g>$2</g> de valeur de revente à la fin de chaque épreuve.', { end: (run, s) => { s.bonus = (s.bonus || 0) + 2; } });
   tal('rentier', 'Rentier', 2, 6, 'moonup', '<g>+$1</g> par tranche de <g>$10</g> possédée, à la fin de l’épreuve.', { cash: (run) => Math.floor(Math.max(0, run.money) / 10) });
   tal('damier', 'Damier', 2, 6, 'checker', '<m>+3 Mult</m> par carré différent touché par les tuiles posées.', { main: (c) => c.mult(3 * c.nBoxes) });
@@ -1641,6 +1641,30 @@ N.VERSION = '1.5.0';
     return true;
   };
 
+  // v1.5.1 : une tuile mal posée sans défausse n'est plus détruite. Elle est écartée (B.out) jusqu'à la fin de l'épreuve ;
+  // l'épreuve suivante repart de run.tiles, donc elle y revient d'elle-même.
+  function outBack(run) {
+    const B = run.B;
+    if (!B.out || !B.out.length) return false;
+    B.disc.push(...B.out.filter((u) => E.tile(run, u)));
+    B.out = [];
+    return true;
+  }
+  function setAside(run, uid, ev) {
+    const B = run.B;
+    B.hand = B.hand.filter((u) => u !== uid);
+    B.face = B.face.filter((u) => u !== uid);
+    (B.out = B.out || []).push(uid);
+    if (B.pend.length) return;
+    if (!B.hand.length) {
+      // main vidée par les erreurs : elle est perdue, sauf si c'est la dernière
+      if (B.plays > 1) { B.plays--; B.playIdx++; ev.push({ t: 'n', text: 'Main vide : une main est perdue.' }); }
+      if (!B.draw.length && !B.disc.length && !B.grid.own.some((u) => u)) outBack(run);
+      E.draw(run, ev);
+    }
+    E.unstick(run, ev);
+  }
+
   // ───────────────────────── Pose
   function mistake(run, uid, cell) {
     const B = run.B, ev = [];
@@ -1656,11 +1680,11 @@ N.VERSION = '1.5.0';
         if (d.forgive && d.forgive(run, s)) { forgiven = true; E.tnote(ev, s, 'Pardonnée'); break; }
       }
     }
-    eachTal(run, false, (d, s) => { if (d.onMistake) { d.onMistake(run, s, ev); E.tnote(ev, s, '+3 Mult'); } });
+    eachTal(run, false, (d, s) => { if (d.onMistake) { const v = s.v; d.onMistake(run, s, ev); if (s.v !== v) E.tnote(ev, s, '+3 Mult'); } });
     let cost = 'none';
     if (!forgiven) {
       if (B.discards > 0) { B.discards--; cost = 'discard'; }
-      else { cost = 'tile'; E.destroyTiles(run, [uid], ev); }
+      else { cost = 'tile'; setAside(run, uid, ev); }
     }
     prof('mistake', null, run);
     return { ok: false, mistake: true, cost, cell, ev };
@@ -1904,6 +1928,7 @@ N.VERSION = '1.5.0';
     B.plays = E.EXT.hands;
     B.discards = Math.max(B.discards, N.BASE.discards);
     B.boss = null; B.off = null; B.face = []; B.pend = [];
+    outBack(run); // l'épreuve est finie : les tuiles écartées reviennent
     g.hid = new Array(81).fill(0);
     // le jeu prête les chiffres qui manquent au sac (rendus à la fin) : un petit sac ou un sac d'un seul chiffre garde sa chance
     const miss = new Array(10).fill(0);
@@ -2065,6 +2090,7 @@ N.VERSION = '1.5.0';
       E.unstick(run, ev);
       // sac entièrement posé sur la grille : la grille repart et toutes les tuiles reviennent
       if (!B.hand.length && !B.draw.length && !B.disc.length) { renewGrid(run, ev, 'empty'); E.draw(run, ev); }
+      if (!B.hand.length && outBack(run)) E.draw(run, ev);
       if (!B.hand.length) { ev.push({ t: 'n', text: 'Plus aucune tuile à poser', s: { k: 'boss' } }); run.phase = 'over'; endRun(run, false); }
     }
     return { ok: true, ev, score, fk, won, lost: run.phase === 'over', accD: N.FIG_BY[fk].acc ? c.accD : 0 };
@@ -2548,7 +2574,7 @@ N.VERSION = '1.5.0';
     const B = run.B;
     if (B) {
       const f = (a) => a.filter((u) => !set.has(u));
-      B.hand = f(B.hand); B.draw = f(B.draw); B.disc = f(B.disc); B.face = f(B.face);
+      B.hand = f(B.hand); B.draw = f(B.draw); B.disc = f(B.disc); B.face = f(B.face); if (B.out) B.out = f(B.out);
       B.pend = B.pend.filter((x) => !set.has(x.uid));
       for (let i = 0; i < 81; i++) if (set.has(B.grid.own[i])) B.grid.own[i] = 0;
     }
@@ -4627,7 +4653,7 @@ void main(){
       const c = U.cells[cell];
       c.classList.remove('err'); void c.offsetWidth; c.classList.add('err');
       if (res.done) { U.stopTimer(); U.sel = []; U.endExt(false); return; }
-      U.toast(res.cost === 'discard' ? 'Mauvais chiffre ! <k>−1 défausse</k>' : res.cost === 'hand' ? 'Mauvais chiffre ! <k>−1 main</k>' : res.cost === 'tile' ? 'Mauvais chiffre ! La tuile est <k>détruite</k>' : 'Mauvais chiffre… erreur pardonnée', res.cost === 'none' ? '' : 'bad');
+      U.toast(res.cost === 'discard' ? 'Mauvais chiffre ! <k>−1 défausse</k>' : res.cost === 'hand' ? 'Mauvais chiffre ! <k>−1 main</k>' : res.cost === 'tile' ? 'Mauvais chiffre ! La tuile est <k>écartée</k> jusqu’à la prochaine épreuve.' : 'Mauvais chiffre… erreur pardonnée', res.cost === 'none' ? '' : 'bad');
       U.say('err', { p: 0.75 });
       U.quickEvents(res.ev);
       U.paintHud(); U.paintHand(); U.paintBoard(); U.paintActions(); U.paintTbar();
@@ -5492,6 +5518,8 @@ void main(){
     }
     wrap.append(grid);
     if (B) wrap.append(h('div.tleg', null, [h('span.l0', { text: 'dans la pioche' }), h('span.l1', { text: 'en main' }), h('span.l2', { text: 'déjà jouée ou défaussée' })]));
+    const out = B && B.out ? B.out.length : 0;
+    if (out) wrap.append(h('p.tx-i.tout', { text: out + (out > 1 ? ' tuiles écartées après une erreur : elles reviennent' : ' tuile écartée après une erreur : elle revient') + ' à la prochaine épreuve.' }));
     wrap.append(info);
     const cams = all.filter((t) => t.enh === 'cam');
     if (cams.length) {
@@ -6431,7 +6459,7 @@ void main(){
     const faces = h('div.demo');
     N.INTEL.slice(0, 5).forEach((P) => faces.append(N.Face.make(P, 44).el));
     sec('Les Intelligences', 'Chaque sphère est gouvernée par une <k>Intelligence</k>, un automate céleste qui te parle depuis son écran. Elle te provoque pendant ses épreuves, réagit à tes coups et convoque le Gardien. Bats-le pour la faire taire et monter plus haut. Touche son visage pour en savoir plus.', faces);
-    sec('Poser des tuiles', 'Ta main contient des tuiles numérotées. Touche une tuile puis une case vide de la grille, ou fais-la glisser. Le chiffre doit être celui de la solution du sudoku : une erreur coûte <k>une défausse</k>, et détruit la tuile si tu n’en as plus. Touche une tuile déjà posée pour la reprendre avant de jouer.', demo(T(3), T(5), T(7), T(9)));
+    sec('Poser des tuiles', 'Ta main contient des tuiles numérotées. Touche une tuile puis une case vide de la grille, ou fais-la glisser. Le chiffre doit être celui de la solution du sudoku : une erreur coûte <k>une défausse</k>. Si tu n’en as plus, la tuile est écartée et revient à l’épreuve suivante. Touche une tuile déjà posée pour la reprendre avant de jouer.', demo(T(3), T(5), T(7), T(9)));
     sec('Jouer une main', 'Pose jusqu’à <k>5 tuiles</k>, puis touche <k>Jouer</k>. Les tuiles posées marquent leur valeur en Chips. Chaque <k>rangée, colonne ou carré 3×3</k> que tu complètes fait marquer ses neuf cases, et une même case peut marquer plusieurs fois. Pendant que tu poses, les cases <k>dorées</k> montrent ce que ton coup va compléter.');
     sec('Les figures', 'Ce que tu complètes en <k>un seul coup</k> donne ta <k>figure</k>, avec ses Chips et son Mult de base. Plus tu complètes de lignes et de carrés à la fois, plus elle rapporte. Les Astres les font monter de niveau.', U.figList({ px: 48 }));
     sec('Trio, Quatuor, Quintette', 'Poser plusieurs tuiles du <k>même chiffre</k> dans une seule main forme aussi une figure : <k>Trio</k> (3), <k>Quatuor</k> (4), <k>Quintette</k> (5). Comme au sudoku, elles vont chacune dans leur rangée, leur colonne et leur carré. La grille <k>s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle laisse de cases vides pour lui. Et si plus aucune de tes tuiles ne trouve sa place, une nouvelle grille arrive.');

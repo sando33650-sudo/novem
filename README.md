@@ -1,4 +1,4 @@
-# NOVEM — Sudoku roguelike · v1.5.0
+# NOVEM — Sudoku roguelike · v1.5.1
 
 Gravis les neuf sphères célestes : pose des tuiles sur une grille de sudoku, complète rangées, colonnes et régions, et fais exploser ton score (Chips × Mult) grâce aux talismans, arcanes, astres et reliques. Jeu inspiré de la structure de Balatro (épreuves, boutique, gardiens, synergies), avec ses propres règles, sa direction artistique, sa musique et ses sons.
 
@@ -21,10 +21,17 @@ Remarques :
 ## Règles en bref
 
 - Chaque sphère compte 3 épreuves : Petite, Grande et un **Gardien** maudit. Atteins l'objectif avant d'avoir épuisé tes mains.
-- Touche une tuile puis une case (ou glisse-la). Le chiffre doit être celui de la solution ; une erreur coûte une défausse (ou détruit la tuile).
+- Touche une tuile puis une case (ou glisse-la). Le chiffre doit être celui de la solution ; une erreur coûte une défausse ; sans défausse, la tuile est écartée jusqu'à l'épreuve suivante.
 - Pose jusqu'à 5 tuiles puis **Jouer**. Chaque rangée, colonne ou carré complété fait marquer ses 9 cases.
 - Figures : Pose simple, Ligne, Carré, Trio, Croix, Ligne et carré, Double, Quatuor, Triple, Quadruple, Grande ligne, Quintette, Diagonale, Quatre coins, Plénitude.
 - Entre les épreuves, le **Bazar céleste** vend talismans, arcanes, astres, éclipses, reliques et paquets.
+
+## v1.5.1 : une erreur ne détruit plus de tuile
+
+- Sans défausse, une tuile mal posée est écartée jusqu'à la fin de l'épreuve, puis revient dans le sac. « Mes tuiles » indique combien de tuiles sont écartées.
+- Si les erreurs vident la main, une main est perdue et une nouvelle est piochée (la dernière main n'est jamais perdue ainsi).
+- Charognard ne compte donc plus ces erreurs. Le Fou gagne au plus 5 fois par épreuve, sinon les erreurs sans coût le feraient grandir sans limite.
+- Tests : `test/t_err.js` (règles), `test/v151.py` (écrans).
 
 ## v1.5 : empilement et Plénitude
 
