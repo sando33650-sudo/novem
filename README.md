@@ -1,4 +1,4 @@
-# NOVEM — Sudoku roguelike · v1.4.5
+# NOVEM — Sudoku roguelike · v1.5.0
 
 Gravis les neuf sphères célestes : pose des tuiles sur une grille de sudoku, complète rangées, colonnes et régions, et fais exploser ton score (Chips × Mult) grâce aux talismans, arcanes, astres et reliques. Jeu inspiré de la structure de Balatro (épreuves, boutique, gardiens, synergies), avec ses propres règles, sa direction artistique, sa musique et ses sons.
 
@@ -25,6 +25,13 @@ Remarques :
 - Pose jusqu'à 5 tuiles puis **Jouer**. Chaque rangée, colonne ou carré complété fait marquer ses 9 cases.
 - Figures : Pose simple, Ligne, Carré, Trio, Croix, Ligne et carré, Double, Quatuor, Triple, Quadruple, Grande ligne, Quintette, Diagonale, Quatre coins, Plénitude.
 - Entre les épreuves, le **Bazar céleste** vend talismans, arcanes, astres, éclipses, reliques et paquets.
+
+## v1.5 : empilement et Plénitude
+
+- Quand les 9 cases d'un chiffre sont remplies, ses tuiles se posent par-dessus celles de la grille. Elles marquent et comptent pour Trio, Quatuor et Quintette. La tuile recouverte va dans la défausse. Une ligne ou un carré déjà terminé n'est pas recomplété.
+- **Finir la grille** : après un Gardien vaincu, s'il reste 20 cases vides ou moins, 4 mains de 5 tuiles pour tout remplir. Ces mains ne marquent pas, talismans et consommables se reposent, les tuiles posées reviennent, le jeu prête les chiffres absents du sac. Réussite : $10 et +1 niveau à toutes les figures. Échec : rien n'est perdu.
+- Talismans (108) : Faussaire (empile sans attendre les 9 cases), Tour de Babel (×0,05 Mult par tuile empilée), Enlumineur (révèle une case après chaque main).
+- Tests : `test/t_stack.js` et `test/t_plen.js` (règles), `test/v150.py` et `test/v150plen.py` (écrans).
 
 ## v1.4.5 : main toujours visible
 

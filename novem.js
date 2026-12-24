@@ -1,4 +1,4 @@
-/* NOVEM v1.4.5 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
+/* NOVEM v1.5.0 — sudoku roguelike. Code assemblé, ne pas modifier : voir src/. */
 'use strict';
 /* NOVEM — noyau : espace de noms, aléatoire reproductible, formats */
 var N = (function () {
@@ -6,7 +6,7 @@ var N = (function () {
   G.N = G.N || {};
   return G.N;
 })();
-N.VERSION = '1.4.5';
+N.VERSION = '1.5.0';
 
 (function () {
   function xmur3(str) {
@@ -426,7 +426,7 @@ N.VERSION = '1.4.5';
     { k: 'qui', n: 'Quintette', c: 120, m: 9, lc: 40, lm: 4, d: 'Pose 5 tuiles du même chiffre (ou plus) dans la même main.', astre: 'ceres', acc: 5 },
     { k: 'dia', n: 'Diagonale', c: 125, m: 10, lc: 45, lm: 4, d: 'Aligne 3 carrés pleins en diagonale. Ton coup doit terminer l’un d’eux.', astre: 'neptunus', al: [[0, 4, 8], [2, 4, 6]] },
     { k: 'coi', n: 'Quatre coins', c: 140, m: 11, lc: 45, lm: 5, d: 'Remplis les 4 carrés des coins de la grille. Ton coup doit terminer l’un d’eux.', astre: 'iuno', al: [[0, 2, 6, 8]] },
-    { k: 'ple', n: 'Plénitude', c: 150, m: 12, lc: 50, lm: 5, d: 'Remplis les dernières cases de la grille : elle est complète.', astre: 'primum' },
+    { k: 'ple', n: 'Plénitude', c: 150, m: 12, lc: 50, lm: 5, d: 'Remplis toute la grille. Après un Gardien, 20 cases vides ou moins te donnent 4 mains pour la finir.', astre: 'primum' },
   ];
   // Accords : 3, 4, 5 tuiles (ou plus) du même chiffre posées dans une même main
   N.ACC_FIG = (n) => (n >= 5 ? 'qui' : n === 4 ? 'qua' : n === 3 ? 'tio' : null);
@@ -894,7 +894,7 @@ N.VERSION = '1.4.5';
   N.TALK_EXPR = { intro: 'neutre', back: 'colere', start: 'moqueur', boss: 'colere', big: 'surpris', low: 'rire', err: 'rire', plen: 'surpris', last: 'moqueur', won: 'colere', defeat: 'triste', lost: 'rire', skip: 'pensif' };
 })();
 
-/* NOVEM — Talismans (105) : effets passifs achetés en boutique */
+/* NOVEM — Talismans (108) : effets passifs achetés en boutique */
 (function () {
   const L = [];
   // id, nom, rareté (1-4), coût, icône, description, crochets
@@ -1018,7 +1018,10 @@ N.VERSION = '1.4.5';
   tal('aimant', 'Aimant', 2, 6, 'magnet', 'Au début de chaque épreuve, une tuile au hasard de ton sac prend ton <k>chiffre favori</k>.', { blind: (run, s, ev, who) => N.E.magnet(run, ev, who) });
   tal('palimpseste', 'Palimpseste', 2, 7, 'palimpsest', 'La grille n’est plus remplacée entre les épreuves d’une même Sphère : la <k>Plénitude</k> devient atteignable.', {});
   tal('constellation', 'Constellation', 2, 7, 'constel', '<x>×2 Mult</x> si la main complète un chiffre : ses 9 cases de la grille sont alors remplies.', { main: (c) => { if (c.digitDone) c.xmult(2); } });
+  tal('babel', 'Tour de Babel', 2, 7, 'babel', (s) => 'Gagne <x>×0,05 Mult</x> par tuile <k>empilée</k> sur une tuile du même chiffre.' + cur(s, 'x'), { v: 1, before: (c, s) => { if (c.stacks) s.v = r2((s.v || 1) + 0.05 * c.stacks); }, main: (c, s) => { if ((s.v || 1) > 1) c.xmult(s.v); } });
 
+  tal('enlumineur', 'Enlumineur', 2, 6, 'quill', 'Révèle <k>1 case</k> de la grille après chaque main. Utile pour viser la <k>Plénitude</k>.', {});
+  tal('faussaire', 'Faussaire', 3, 8, 'mask', 'Tu peux <k>empiler</k> une tuile sur n’importe quelle case du même chiffre, <k>sans attendre</k> que ses 9 cases soient remplies.', {});
   tal('chef', 'Chef d’orchestre', 3, 8, 'baton', '<x>×3 Mult</x> si la main contient un <k>Quatuor</k> (4 tuiles du même chiffre) ou mieux.', { main: (c) => { if (c.accN >= 4) c.xmult(3); } });
   tal('monarque', 'Monarque', 3, 8, 'scepter', 'Chaque <k>9</k> gardé en main : <x>×1,5 Mult</x>.', { held: (c, s, t) => { if (t.d === 9 && t.enh !== 'cam') c.xmult(1.5); } });
   tal('brevet', 'Brevet de maîtrise', 3, 8, 'diploma', '<x>×3 Mult</x> si ton sac contient au moins <k>16 tuiles améliorées</k>.', { main: (c) => { if (N.E.enhCount(c.run) >= 16) c.xmult(3); } });
@@ -1234,8 +1237,8 @@ N.VERSION = '1.4.5';
   E.boss = (run) => (run.B && run.B.boss && !E.exorcised(run) ? run.B.boss : null);
   function talOff(run, s) { return !!(run.B && run.B.off && run.B.off === s.uid && run.B.boss && !E.exorcised(run)); }
   E.talOff = talOff;
-  E.handSize = (run) => Math.max(1, E.params(run).hand + (E.boss(run) === 'plomb' ? -1 : 0));
-  E.maxPlace = (run) => Math.max(1, E.params(run).place + (run.B ? run.B.bonusPlace : 0));
+  E.handSize = (run) => Math.max(run.B && run.B.ext ? E.EXT.place : 1, E.params(run).hand + (E.boss(run) === 'plomb' ? -1 : 0));
+  E.maxPlace = (run) => run.B && run.B.ext ? E.EXT.place : Math.max(1, E.params(run).place + (run.B ? run.B.bonusPlace : 0));
   E.consRoom = (run) => E.params(run).cons - run.cons.length;
   E.talRoom = (run) => E.params(run).tal - run.tals.length;
   E.figLevel = (run, fk) => (E.boss(run) === 'empyree' ? 1 : run.figs[fk].lvl);
@@ -1269,7 +1272,7 @@ N.VERSION = '1.4.5';
   E.favCount = (run) => E.bagCount(run, E.favDigit(run));
   // Délai de L'Horloge (Gardien) ou du défi Chronomètre, en secondes (0 = pas de minuteur)
   E.timer = function (run) {
-    if (!run || run.phase !== 'blind' || !run.B) return 0;
+    if (!run || run.phase !== 'blind' || !run.B || run.B.ext) return 0;
     const ch = E.chal(run);
     const a = E.boss(run) === 'horloge' ? 40 : 0, b = ch && ch.timer ? ch.timer : 0;
     return a && b ? Math.min(a, b) : a || b;
@@ -1555,6 +1558,26 @@ N.VERSION = '1.4.5';
     return true;
   };
 
+  // v1.5 : empilement. Quand les 9 cases d'un chiffre sont remplies, ses tuiles se posent par-dessus celles déjà en place.
+  // La tuile recouverte part dans la défausse. Le talisman Faussaire permet d'empiler sans attendre les 9 cases.
+  E.digitFull = function (run, d) {
+    const B = run.B, g = B.grid;
+    for (let i = 0; i < 81; i++) if (g.sol[i] === d && !g.val[i] && !B.pend.some((x) => x.cell === i)) return false;
+    return true;
+  };
+  E.canStackDigit = (run, d) => !run.lesson && !run.B.ext && (E.digitFull(run, d) || E.hasTal(run, 'faussaire'));
+  E.canStackAt = function (run, uid, cell) {
+    const B = run.B, g = B && B.grid, t = B && E.tile(run, uid);
+    if (!t || t.enh === 'cam' || !g.val[cell] || g.hid[cell] || g.val[cell] !== t.d) return false;
+    if (B.pend.some((x) => x.cell === cell)) return false;
+    return E.canStackDigit(run, t.d);
+  };
+  E.canStack = function (run, uid) {
+    if (!run.B || run.B.face.includes(uid)) return false;
+    for (let i = 0; i < 81; i++) if (E.canStackAt(run, uid, i)) return true;
+    return false;
+  };
+
   // v1.4.3 : les tuiles ne restent plus bloquées sur la grille.
   // Pioche vide : les tuiles posées dans des lignes, colonnes ou carrés déjà complets reviennent dans la pioche
   // (la case garde son chiffre, comme un indice).
@@ -1611,7 +1634,7 @@ N.VERSION = '1.4.5';
   };
   E.unstick = function (run, ev) {
     const B = run.B;
-    if (!B || run.lesson || run.phase !== 'blind' || B.pend.length) return false;
+    if (!B || run.lesson || run.phase !== 'blind' || B.pend.length || B.ext) return false;
     if (E.canAnyPlace(run)) return false;
     renewGrid(run, ev, B.hand.length + B.draw.length + B.disc.length ? 'stuck' : 'empty');
     E.draw(run, ev);
@@ -1621,6 +1644,7 @@ N.VERSION = '1.4.5';
   // ───────────────────────── Pose
   function mistake(run, uid, cell) {
     const B = run.B, ev = [];
+    if (B.ext) return extMistake(run, cell);
     B.mistakes++;
     run.stats.mistakes++;
     let forgiven = false;
@@ -1661,7 +1685,11 @@ N.VERSION = '1.4.5';
     const hi = B.hand.indexOf(uid);
     if (hi < 0) return { ok: false };
     const g = B.grid;
-    if (g.val[cell] || B.pend.some((x) => x.cell === cell)) return { ok: false, msg: 'Cette case est déjà remplie.' };
+    const stack = E.canStackAt(run, uid, cell);
+    if (!stack && (g.val[cell] || B.pend.some((x) => x.cell === cell))) {
+      const t0 = E.tile(run, uid), same = t0 && t0.enh !== 'cam' && !B.face.includes(uid) && !g.hid[cell] && g.val[cell] === t0.d;
+      return { ok: false, msg: same && !run.lesson ? 'Remplis d’abord les 9 cases de ' + t0.d + ' pour pouvoir empiler.' : 'Cette case est déjà remplie.' };
+    }
     if (B.pend.length >= E.maxPlace(run)) return { ok: false, msg: 'Maximum ' + E.maxPlace(run) + ' tuiles par main.' };
     const why = E.canPlaceHere(run, cell);
     if (why) return { ok: false, msg: why };
@@ -1671,8 +1699,8 @@ N.VERSION = '1.4.5';
     if (d !== g.sol[cell]) return mistake(run, uid, cell);
     B.hand.splice(hi, 1);
     B.face = B.face.filter((x) => x !== uid);
-    B.pend.push({ cell, uid, d });
-    return { ok: true, d };
+    B.pend.push(stack ? { cell, uid, d, st: 1 } : { cell, uid, d });
+    return { ok: true, d, stack };
   };
   E.unplace = function (run, cell) {
     const B = run.B;
@@ -1681,6 +1709,11 @@ N.VERSION = '1.4.5';
     if (i < 0) return false;
     const x = B.pend.splice(i, 1)[0];
     B.hand.push(x.uid);
+    // une case du chiffre se rouvre : les tuiles empilées dans ce coup reviennent aussi en main
+    if (!x.st && !E.canStackDigit(run, x.d)) {
+      for (const y of B.pend.filter((p) => p.st && p.d === x.d)) B.hand.push(y.uid);
+      B.pend = B.pend.filter((p) => !(p.st && p.d === x.d));
+    }
     E.sortHand(run);
     return true;
   };
@@ -1690,7 +1723,7 @@ N.VERSION = '1.4.5';
     const B = run.B, g = B.grid;
     const pend = new Set(B.pend.map((x) => x.cell));
     const cand = new Set();
-    for (const x of B.pend) for (const u of S.CELL_UNITS[x.cell]) cand.add(u);
+    for (const x of B.pend) if (!x.st) for (const u of S.CELL_UNITS[x.cell]) cand.add(u); // empiler ne recomplète pas une ligne
     let units = [];
     for (const u of Array.from(cand).sort((a, b) => a - b)) if (S.UNITS[u].every((i) => g.val[i] || pend.has(i))) units.push(u);
     const boss = E.boss(run);
@@ -1761,7 +1794,8 @@ N.VERSION = '1.4.5';
     c.digits = placed.map((x) => x.d);
     c.acc = comp.acc || 0; c.accN = comp.accN || 0; c.accD = comp.accD || 0; c.accCells = comp.accCells || new Set(); c.allSame = !!comp.allSame;
     c.maxSame = c.acc;
-    c.digitDone = Array.from(new Set(c.digits)).some((d) => g.val.filter((v) => v === d).length >= 9);
+    c.stacks = placed.filter((x) => x.st).length;
+    c.digitDone = Array.from(new Set(placed.filter((x) => !x.st).map((x) => x.d))).some((d) => g.val.filter((v) => v === d).length >= 9);
     c.bouture = [];
     const ds = Array.from(new Set(c.digits)).sort((a, b) => a - b);
     let best = ds.length ? 1 : 0, run_ = 1;
@@ -1841,9 +1875,105 @@ N.VERSION = '1.4.5';
     }
   }
 
+  // ───────────────────────── Prolongation (v1.5) : la Plénitude devient possible, sans être banale.
+  // Après un Gardien vaincu, s'il reste 20 cases vides ou moins, le joueur peut finir la grille en 4 mains de 5 tuiles.
+  // Ces mains ne marquent pas et les talismans se reposent ; la récompense de l'épreuve est déjà acquise.
+  E.EXT = { cells: 20, hands: 4, place: 5, gain: 10 };
+  E.emptyCells = (run) => run.B.grid.val.filter((v) => !v).length;
+  E.canExtend = function (run) {
+    const B = run.B;
+    if (!B || run.lesson || run.phase !== 'cash' || B.kind !== 'boss' || (run.cash && run.cash.ext)) return false;
+    const n = E.emptyCells(run);
+    return n > 0 && n <= E.EXT.cells;
+  };
+  // Les tuiles posées reviennent toutes (la case garde son chiffre) et la main se remplit d'abord de tuiles utiles
+  function extRefill(run, ev) {
+    const B = run.B, g = B.grid, r = E.R(run);
+    for (let i = 0; i < 81; i++) if (g.own[i]) { if (E.tile(run, g.own[i])) B.disc.push(g.own[i]); g.own[i] = 0; }
+    const miss = new Array(10).fill(0), rest = [], useful = [];
+    for (let i = 0; i < 81; i++) if (!g.val[i]) miss[g.sol[i]]++;
+    for (const u of r.shuffle(B.hand.concat(B.draw, B.disc))) { const t = E.tile(run, u); if (t.enh !== 'cam' && miss[t.d] > 0) { miss[t.d]--; useful.push(u); } else rest.push(u); }
+    B.hand = []; B.disc = [];
+    B.draw = rest.concat(useful);
+    E.draw(run, ev);
+  }
+  E.extend = function (run) {
+    if (!E.canExtend(run)) return { ok: false };
+    const B = run.B, g = B.grid, ev = [];
+    B.ext = { from: E.emptyCells(run), plays: B.plays, discards: B.discards, boss: B.boss, off: B.off };
+    B.plays = E.EXT.hands;
+    B.discards = Math.max(B.discards, N.BASE.discards);
+    B.boss = null; B.off = null; B.face = []; B.pend = [];
+    g.hid = new Array(81).fill(0);
+    // le jeu prête les chiffres qui manquent au sac (rendus à la fin) : un petit sac ou un sac d'un seul chiffre garde sa chance
+    const miss = new Array(10).fill(0);
+    for (let i = 0; i < 81; i++) if (!g.val[i]) miss[g.sol[i]]++;
+    for (let d = 1; d <= 9; d++) for (let k = E.bagCount(run, d); k < miss[d]; k++) { const t = { uid: ++run.nid, d, lent: 1 }; run.tiles.push(t); B.draw.push(t.uid); }
+    dirty(run);
+    run.phase = 'blind';
+    extRefill(run, ev);
+    return { ok: true, ev };
+  };
+  // Une erreur coûte une défausse, puis une main. Elle ne compte ni dans les statistiques de l'épreuve, ni pour les talismans
+  function extMistake(run, cell) {
+    const B = run.B;
+    let cost = 'discard';
+    if (B.discards > 0) B.discards--; else { B.plays--; cost = 'hand'; }
+    const done = E.emptyCells(run) > B.plays * E.EXT.place;
+    if (done) { E.unplaceAll(run); extEnd(run, false); }
+    return { ok: false, mistake: true, cost, cell, ev: [], done };
+  }
+  function extEnd(run, full) {
+    const B = run.B, c = run.cash, lent = new Set(run.tiles.filter((t) => t.lent).map((t) => t.uid));
+    run.tiles = run.tiles.filter((t) => !t.lent);
+    dirty(run);
+    for (const k of ['hand', 'draw', 'disc']) B[k] = B[k].filter((u) => !lent.has(u));
+    B.grid.own = B.grid.own.map((u) => (lent.has(u) ? 0 : u));
+    B.plays = B.ext.plays; B.discards = B.ext.discards; B.boss = B.ext.boss; B.off = B.ext.off;
+    B.ext = null;
+    if (full) { c.lines.push({ k: 'plen', label: 'Plénitude', v: E.EXT.gain }); c.total += E.EXT.gain; }
+    c.ext = full ? 'plen' : 'non';
+    run.phase = 'cash';
+  }
+  E.extStop = function (run) {
+    if (!run.B || !run.B.ext || run.phase !== 'blind') return { ok: false };
+    E.unplaceAll(run);
+    extEnd(run, false);
+    return { ok: true };
+  };
+  function playExt(run) {
+    const B = run.B, g = B.grid, ev = [], placed = B.pend.slice();
+    const min = E.emptyCells(run) - (B.plays - 1) * E.EXT.place;
+    if (placed.length < min && B.hand.some((u) => !E.isDead(run, u))) return { ok: false, msg: 'Pose ' + min + ' tuiles, sinon il te manquera des mains pour finir la grille.' };
+    for (const x of placed) {
+      g.val[x.cell] = x.d; g.own[x.cell] = x.uid; g.notes[x.cell] = 0;
+      for (const pi of S.PEERS[x.cell]) g.notes[pi] &= ~(1 << (x.d - 1));
+    }
+    B.pend = [];
+    B.plays--;
+    const units = new Set();
+    for (const x of placed) for (const u of S.CELL_UNITS[x.cell]) if (S.UNITS[u].every((i) => g.val[i])) units.add(u);
+    units.forEach((u) => ev.push({ t: 'unit', u }));
+    const left = E.emptyCells(run), full = !left;
+    if (full) {
+      ev.push({ t: 'grille' });
+      run.stats.plen++;
+      run.figs.ple.played++;
+      for (const f of N.FIGS) run.figs[f.k].lvl++;
+      extEnd(run, true);
+      prof('plen', null, run);
+    } else if (left > B.plays * E.EXT.place) extEnd(run, false);
+    else {
+      if (E.hasTal(run, 'enlumineur')) E.reveal(run, 1, ev, run.tals.find((s) => s.id === 'enlumineur'));
+      extRefill(run, ev);
+    }
+    return { ok: true, ev, ext: true, full, score: 0, fk: full ? 'ple' : 'esq', won: false, lost: false, done: run.phase === 'cash' };
+  }
+
   E.play = function (run) {
     const B = run.B;
     if (run.phase !== 'blind' || !B || !B.pend.length) return { ok: false };
+    if (B.ext) return playExt(run);
     const g = B.grid, r = E.R(run), boss = E.boss(run);
     const comp = E.completed(run);
     const fk = E.figOf(run, comp);
@@ -1854,6 +1984,7 @@ N.VERSION = '1.4.5';
     const ev = [];
     const placed = B.pend.slice();
     for (const x of placed) {
+      if (x.st && g.own[x.cell] && E.tile(run, g.own[x.cell])) B.disc.push(g.own[x.cell]);
       g.val[x.cell] = x.d; g.own[x.cell] = x.uid; g.notes[x.cell] = 0;
       for (const pi of S.PEERS[x.cell]) g.notes[pi] &= ~(1 << (x.d - 1));
     }
@@ -1910,6 +2041,7 @@ N.VERSION = '1.4.5';
     st.plays++; st.units += comp.units.length; st.score += score;
     if (score > st.best) { st.best = score; st.bestFig = fk; }
     if (N.FIG_BY[fk].acc) st.accords = (st.accords || 0) + 1;
+    if (c.stacks) st.stacks = (st.stacks || 0) + c.stacks;
     st.maxAcc = Math.max(st.maxAcc || 0, c.accN);
     prof('play', { score, fk, units: comp.units.length, acc: c.accN, accD: c.accD, lvl: c.lvl }, run);
     if (comp.full) {
@@ -1928,6 +2060,7 @@ N.VERSION = '1.4.5';
     if (won) { run.phase = 'cash'; prepareCash(run); }
     else if (B.plays <= 0) { run.phase = 'over'; endRun(run, false); }
     else {
+      if (E.hasTal(run, 'enlumineur')) E.reveal(run, 1, ev, run.tals.find((s) => s.id === 'enlumineur'));
       E.draw(run, ev);
       E.unstick(run, ev);
       // sac entièrement posé sur la grille : la grille repart et toutes les tuiles reviennent
@@ -1985,9 +2118,9 @@ N.VERSION = '1.4.5';
     B.hand = B.hand.filter((u) => !uids.includes(u));
     B.face = B.face.filter((u) => !uids.includes(u));
     B.disc.push(...uids);
-    const tiles = uids.map((u) => E.tile(run, u));
+    const tiles = B.ext ? [] : uids.map((u) => E.tile(run, u)); // prolongation : sceaux et talismans se reposent
     tiles.forEach((t) => { if (t.seal === 'violet') E.createRandomCons(run, 'arc', ev, { k: 'tile', uid: t.uid }); });
-    eachTal(run, true, (d, s, who) => { if (d.discard) d.discard(run, s, tiles, ev, who); });
+    if (!B.ext) eachTal(run, true, (d, s, who) => { if (d.discard) d.discard(run, s, tiles, ev, who); });
     E.draw(run, ev);
     E.unstick(run, ev);
     return { ok: true, ev, free };
@@ -2295,6 +2428,7 @@ N.VERSION = '1.4.5';
   E.consDef = (c) => N.CONS_BY[c.kind][c.id];
   function checkUse(run, def, sel, hand) {
     sel = sel || [];
+    if (run.B && run.B.ext && run.phase === 'blind') return 'Les consommables se reposent pendant que tu finis la grille.';
     if (def.blind && !(run.phase === 'blind' && run.B)) return 'Utilisable seulement pendant une épreuve.';
     if (def.sel) {
       if (!hand) return 'Aucune tuile à cibler ici.';
@@ -2590,6 +2724,7 @@ N.VERSION = '1.4.5';
     hammer: P('M14 4l6 6-3 3-6-6zM12 9L4 17l3 3 8-8'),
     feather: P('M20 4C11 5 6 10 5 19l2-2c2-1 5-1 8-4l-3-.5 4-1.5c2-2 3-4 4-7z') + L(5, 19, 12, 12),
     twins: C(8, 12, 5) + C(16, 12, 5),
+    babel: R(5, 16, 14, 5, 1) + R(7, 10.5, 10, 5.5, 1) + R(9, 5.5, 6, 5, 1) + L(12, 2.5, 12, 5.5) + L(9, 18.5, 9, 18.6) + L(15, 18.5, 15, 18.6),
     trio: C(12, 7, 4) + C(7, 16, 4) + C(17, 16, 4),
     stairs: P('M3 20h5v-5h5v-5h5V5h3'),
     odd: T('1·3', 10.5, 15.5),
@@ -3954,10 +4089,11 @@ void main(){
     R.ctrD = h('span.ctr.d', { title: 'Défausses' });
     R.scorebar = h('div.scorebar', null, [R.score, R.prog, R.target, h('div.counters', null, [R.ctrP, R.ctrD])]);
     R.curse = h('div.curse-side');
+    const stop = () => h('button.btn.ghost.small.extstop', { text: 'Arrêter', on: { click: (e) => { e.stopPropagation(); U.stopExt(); } } });
     R.fig2 = h('div.figname.idle');
     R.figPic2 = h('span.figpic');
     R.cm2C = h('span.c', { text: '0' }); R.cm2M = h('span.m', { text: '0' });
-    R.figside = h('div.figside', { title: 'Voir toutes les figures', on: { click: () => U.openFigures(U.curFig) } }, [h('div.figrow', null, [R.figPic2, R.fig2]), h('div.cm', null, [R.cm2C, h('span.x', { text: '×' }), R.cm2M]), h('div.fighint', { text: 'Touche pour voir toutes les figures' })]);
+    R.figside = h('div.figside', { title: 'Voir toutes les figures', on: { click: () => U.openFigures(U.curFig) } }, [h('div.figrow', null, [R.figPic2, R.fig2]), h('div.cm', null, [R.cm2C, h('span.x', { text: '×' }), R.cm2M]), stop(), h('div.fighint', { text: 'Touche pour voir toutes les figures' })]);
     R.hud = h('div.hud', null, [R.badge, R.cash, R.menuBtn, R.scorebar, R.curse, R.figside]);
     R.tals = h('div.tals');
     R.conss = h('div.conss');
@@ -4058,6 +4194,17 @@ void main(){
     } else {
       R.scorebar.style.display = run.phase === 'shop' || run.phase === 'select' || run.phase === 'pack' ? 'none' : '';
     }
+    // v1.5 : prolongation, la barre de score devient l'avancement de la grille
+    const ext = B && B.ext && run.phase === 'blind' ? B.ext : null;
+    R.root.classList.toggle('ext', !!ext);
+    if (ext) {
+      const left = E.emptyCells(run);
+      R.badgeT1.textContent = 'Finir la grille';
+      R.score.textContent = ext.from - left + '/' + ext.from;
+      R.target.innerHTML = '<b>' + left + '</b> case' + (left > 1 ? 's' : '') + ' à remplir';
+      R.prog.firstChild.style.width = ((100 * (ext.from - left)) / ext.from).toFixed(1) + '%';
+      R.prog.classList.remove('done');
+    }
     const boss = E.boss(run);
     if (B && B.boss) {
       const b = N.BOSS_BY[B.boss];
@@ -4111,7 +4258,7 @@ void main(){
     R.figPic = h('span.figpic');
     R.figC = h('span.c', { text: '0' });
     R.figM = h('span.m', { text: '0' });
-    R.figbar = h('div.figbar', null, [h('button.figbtn', { 'aria-label': 'Voir toutes les figures', on: { click: () => U.openFigures(U.curFig) } }, [R.figPic, R.figname]), h('div.cm', null, [R.figC, h('span.x', { text: '×' }), R.figM])]);
+    R.figbar = h('div.figbar', null, [h('button.figbtn', { 'aria-label': 'Voir toutes les figures', on: { click: () => U.openFigures(U.curFig) } }, [R.figPic, R.figname]), h('div.cm', null, [R.figC, h('span.x', { text: '×' }), R.figM]), h('button.btn.ghost.small.extstop', { text: 'Arrêter', on: { click: () => U.stopExt() } })]);
     R.board = h('div.board');
     U.cells = [];
     for (let i = 0; i < 81; i++) {
@@ -4151,6 +4298,8 @@ void main(){
     const vis = new Array(81);
     for (let i = 0; i < 81; i++) vis[i] = g.hid[i] ? 0 : g.val[i] || (pend.has(i) ? pend.get(i).d : 0);
     const d = U.selDigit();
+    const last = !U.notes && run.phase === 'blind' ? U.sel[U.sel.length - 1] : 0;
+    const stackUid = last && !E.isFace(run, last) && E.canStack(run, last) ? last : 0;
     const noAuto = E.boss(run) === 'linceul';
     const cand = st.autoNotes && !noAuto ? S.candidates(vis) : null;
     let blocked = null;
@@ -4186,6 +4335,7 @@ void main(){
         c.classList.toggle('mine', kind === 'mine');
       }
       c.classList.toggle('same', !!d && vis[i] === d);
+      c.classList.toggle('stk', !!stackUid && E.canStackAt(run, stackUid, i));
       c.classList.toggle('dimc', !!blocked && !vis[i] && blocked[i]);
       c.classList.toggle('cur', U.notes && U.cur === i);
       c.classList.toggle('goal', !!(run.lesson && run.lesson.goal && run.lesson.goal.has(i) && !run.lesson.done));
@@ -4216,8 +4366,14 @@ void main(){
   U.paintPreview = function () {
     const run = U.run, B = run.B;
     if (!B || run.phase !== 'blind') return;
-    const pv = E.preview(run);
     const mx = E.maxPlace(run);
+    if (B.ext) {
+      const n = B.pend.length, all = n === E.emptyCells(run);
+      U.setFig(all ? 'Plénitude !' : n ? n + ' tuile' + (n > 1 ? 's' : '') + ' sur ' + mx : 'Pose ' + mx + ' tuiles par main', 0, 0, 0, !all, 'ple');
+      U.cells.forEach((c) => { c.classList.toggle('will', all); c.classList.remove('accw', 'alw'); });
+      return;
+    }
+    const pv = E.preview(run);
     if (pv) U.setFig(N.figLabel(pv.fk, pv.accD) + ' (' + B.pend.length + '/' + mx + ')', pv.lvl, pv.C, pv.M, false, pv.fk);
     else U.setFig('Pose jusqu’à ' + mx + ' tuiles', 0, 0, 0, true);
     // cases dorées : tout ce que le coup en préparation va compléter ; anneau : les tuiles de l'accord (Trio et plus)
@@ -4297,7 +4453,7 @@ void main(){
       const t = E.tile(run, uid);
       if (!t) return;
       const face = run.phase === 'blind' && E.isFace(run, uid);
-      const dead = run.phase === 'blind' && E.isDead(run, uid);
+      const dead = run.phase === 'blind' && E.isDead(run, uid) && !E.canStack(run, uid);
       const sig = [t.d, t.enh, t.seal, t.ed, face, dead].join('|');
       if (!el || el._sig !== sig) {
         const n = U.tileEl(t, { face, dead, uid });
@@ -4316,7 +4472,8 @@ void main(){
     let txt = '';
     if (t && !(run.phase === 'blind' && E.isFace(run, last))) {
       txt = U.tileDesc(t, true);
-      if (run.phase === 'blind' && E.isDead(run, last)) txt = (txt ? txt + ' ' : '') + '<k>Tuile morte</k> : plus de case pour ce chiffre, sa défausse est gratuite.';
+      if (run.phase === 'blind' && E.canStack(run, last)) txt = (txt ? txt + ' ' : '') + '<k>Empilable</k> : pose-la sur un ' + t.d + ' de la grille' + (E.isDead(run, last) ? ', ou défausse-la gratuitement.' : '.');
+      else if (run.phase === 'blind' && E.isDead(run, last)) txt = (txt ? txt + ' ' : '') + '<k>Tuile morte</k> : plus de case pour ce chiffre, sa défausse est gratuite.';
     }
     if (R.hinfo) { if (info) info.remove(); U.setHinfo(txt); }
     else if (txt) { if (!info) { info = h('div.hand-info'); wrap.append(info); } info.innerHTML = U.rich(txt); }
@@ -4429,6 +4586,8 @@ void main(){
       U.save();
       return;
     }
+    const top = U.sel[U.sel.length - 1];
+    if (B.grid.val[i] && top && E.canStackAt(run, top, i)) { U.placeTile(top, i); return; } // v1.5 : empiler
     if (B.grid.val[i]) {
       const v = B.grid.hid[i] ? 0 : B.grid.val[i];
       U.sel = [];
@@ -4457,7 +4616,8 @@ void main(){
         const dx = fromRect.left + fromRect.width / 2 - (to.left + to.width / 2), dy = fromRect.top + fromRect.height / 2 - (to.top + to.height / 2);
         tile.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${(fromRect.width / to.width).toFixed(2)})` }, { transform: 'none' }], { duration: 210, easing: 'cubic-bezier(.2,.8,.3,1)' });
       }
-      setTimeout(() => N.FX.burstEl(U.cells[cell], { n: 7, color: 'gold', speed: 2.2, life: 22, size: 2.2, type: 'star' }), 190);
+      if (res.stack) U.sfx('chip', 6);
+      setTimeout(() => N.FX.burstEl(U.cells[cell], { n: res.stack ? 14 : 7, color: 'gold', speed: 2.2, life: 22, size: 2.2, type: 'star' }), 190);
       U.coachStep('placed');
       U.save();
     } else if (res.mistake) {
@@ -4466,7 +4626,8 @@ void main(){
       N.FX.haptic();
       const c = U.cells[cell];
       c.classList.remove('err'); void c.offsetWidth; c.classList.add('err');
-      U.toast(res.cost === 'discard' ? 'Mauvais chiffre ! <k>−1 défausse</k>' : res.cost === 'tile' ? 'Mauvais chiffre ! La tuile est <k>détruite</k>' : 'Mauvais chiffre… erreur pardonnée', res.cost === 'none' ? '' : 'bad');
+      if (res.done) { U.stopTimer(); U.sel = []; U.endExt(false); return; }
+      U.toast(res.cost === 'discard' ? 'Mauvais chiffre ! <k>−1 défausse</k>' : res.cost === 'hand' ? 'Mauvais chiffre ! <k>−1 main</k>' : res.cost === 'tile' ? 'Mauvais chiffre ! La tuile est <k>détruite</k>' : 'Mauvais chiffre… erreur pardonnée', res.cost === 'none' ? '' : 'bad');
       U.say('err', { p: 0.75 });
       U.quickEvents(res.ev);
       U.paintHud(); U.paintHand(); U.paintBoard(); U.paintActions(); U.paintTbar();
@@ -4559,6 +4720,10 @@ void main(){
   U.afterAction = async function (res) {
     const run = U.run;
     U.coachStep('played');
+    if (res.ext) {
+      if (res.done) U.endExt(res.full); else { U.refresh(); U.save(); }
+      return;
+    }
     if (run.phase === 'cash') {
       U.sfx('win');
       N.FX.rain({ n: 50, color: 'rainbow' });
@@ -4573,8 +4738,37 @@ void main(){
       U.refresh();
       U.startTimer();
       U.reactToPlay(res);
+      if (run.B && run.B.hand.some((u) => E.canStack(run, u))) U.coachStep('stack');
     }
     U.save();
+  };
+
+  // ───── Prolongation (v1.5) : finir la grille d'un Gardien vaincu
+  U.startExt = function () {
+    const run = U.run;
+    if (U.busy) return;
+    const res = E.extend(run);
+    if (!res.ok) return;
+    U.sel = []; U.notes = false; U.cur = -1; U.hlDigit = 0;
+    U.sfx('open');
+    N.Audio.mood('blind'); N.FX.mood('blind');
+    U.refresh();
+    U.toast('<k>4 mains de 5 tuiles</k> pour remplir toute la grille. Une erreur coûte une défausse, puis une main.', 'long');
+    U.save();
+  };
+  U.endExt = function (full) {
+    U.sel = [];
+    U.notes = false;
+    U.closeSheet(true);
+    N.Audio.mood('shop'); N.FX.mood('shop');
+    if (full) { U.sfx('win'); N.FX.rain({ n: 90, color: 'rainbow' }); }
+    U.refresh();
+    U.toast(full ? '<k>Plénitude !</k> Toutes tes figures gagnent un niveau.' : 'La grille reste inachevée. Ta récompense est intacte.', full ? 'good' : '');
+    U.save();
+  };
+  U.stopExt = function () {
+    if (U.busy) return;
+    U.confirm('Arrêter ici ?', 'Tu gardes toute la récompense du Gardien, mais pas celle de la Plénitude.', 'Arrêter', () => { if (E.extStop(U.run).ok) U.endExt(false); });
   };
 
   U.animatePlay = async function (ev, prevScore, target) {
@@ -4649,6 +4843,7 @@ void main(){
         case 'n': { const el = srcEl(e.s); wig(el); U.popEl(el, e.text, 'n'); await U.wait(U.fast ? 8 : base * 2); break; }
         case 'again': U.popEl(U.cells[e.cell], 'Encore !', 'n'); await U.wait(dly()); break;
         case 'debuff': U.cells[e.cell].classList.remove('debuff'); void U.cells[e.cell].offsetWidth; U.cells[e.cell].classList.add('debuff'); U.sfx('debuff'); await U.wait(dly()); break;
+        case 'reveal': U.paintBoard(); U.quickEvents([e]); break;
         case 'unhide': U.paintBoard(); break;
         case 'strip': U.paintBoard(); U.popEl(U.cells[e.cell], 'Aspirée', 'n'); break;
         case 'off': U.popEl(srcEl(e.s), 'Désactivé', 'n'); await U.wait(dly()); break;
@@ -4733,7 +4928,7 @@ void main(){
     // et hors de la main : on jette donc l'ancien élément, et paintHand en recrée un neuf, bien visible.
     for (const uid of sel) { const el = U.handEls.get(uid); if (el) { el.remove(); U.handEls.delete(uid); } }
     const back = run.B ? sel.filter((uid) => run.B.hand.includes(uid)).length : 0;
-    if (res.free) U.toast('Défausse gratuite : tuiles mortes.');
+    if (res.free) U.toast('Défausse gratuite : plus de case vide pour ces chiffres.');
     if (back) U.toast('Pioche vide : ' + (back > 1 ? '<k>' + back + ' tuiles défaussées</k> reviennent' : '<k>une tuile défaussée</k> revient') + ' dans ta main.', 'long');
     U.quickEvents(back ? res.ev.filter((e) => e.t !== 'reshuffle') : res.ev);
     U.busy = false;
@@ -4869,6 +5064,7 @@ void main(){
     start: 'Touche une <b>tuile</b> de ta main, puis une <b>case vide</b>. Le chiffre doit respecter la solution du sudoku : une erreur coûte une défausse. Tu peux aussi glisser la tuile.',
     placed: 'Pose jusqu’à <b>5 tuiles</b>, puis touche <b>Jouer</b>. Chaque rangée, colonne ou carré complété fait marquer ses 9 cases : les cases dorées montrent ce que ton coup va compléter.',
     played: 'Score = <b>Chips × Mult</b>. Compléter plusieurs lignes ou carrés d’un coup (Croix, Triple…) rapporte bien plus. Touche le nom de la figure pour les voir toutes.',
+    stack: 'Nouveau : <b>l’empilement</b>. Les 9 cases d’un chiffre de ta main sont remplies. Tu peux poser cette tuile <b>par-dessus</b> le même chiffre, sur une case entourée d’or. Elle compte pour le Trio, le Quatuor et le Quintette.',
     shop: 'Le <b>Bazar céleste</b> : les Talismans agissent à chaque main, les Astres montent tes figures, les Arcanes transforment tes tuiles.',
   };
   U.coachStep = function (key) {
@@ -5671,6 +5867,16 @@ void main(){
       setTimeout(() => U.sfx('coin'), 250 + i * 220);
     });
     p.append(h('div.ctotal', null, [h('span', { text: 'Total' }), h('b', { text: '$' + cash.total })]));
+    if (cash.kind === 'boss' && !run.lesson) {
+      const n = E.emptyCells(run), X = E.EXT;
+      if (cash.ext === 'plen') p.append(h('div.plen.got', { html: U.rich('<k>Plénitude !</k> Toutes tes figures ont gagné un niveau.') }));
+      else if (E.canExtend(run)) {
+        p.append(h('div.plen', null, [
+          h('p', { html: U.rich('<k>Plénitude</k> : remplis ' + (n > 1 ? 'les <k>' + n + ' cases</k> restantes' : 'la <k>dernière case</k>') + ' en ' + X.hands + ' mains. <g>+$' + X.gain + '</g> et <k>+1 niveau à toutes tes figures</k>, sans risque.') }),
+          h('button.btn.jade.wide', { text: 'Finir la grille', on: { click: () => U.startExt() } }),
+        ]));
+      } else if (!cash.ext && n > X.cells) p.append(h('div.plen.far', { html: U.rich('Plénitude : il reste ' + n + ' cases vides, il en faut <k>' + X.cells + ' ou moins</k> pour pouvoir finir la grille.') }));
+    }
     p.append(h('button.btn.gold.wide', { text: 'Encaisser $' + cash.total, on: { click: () => U.doCash() } }));
     main.append(p);
   };
@@ -5946,20 +6152,19 @@ void main(){
     U.flushAch && U.flushAch();
     // nouveautés de la version : une seule fois, pour les joueurs qui avaient déjà joué
     const P = N.Profile.data;
-    if (P.news !== '1.4.4' && (P.stats.runs > 0 || P.stats.plays > 0)) { P.news = '1.4.4'; N.Profile.save(true); setTimeout(() => U.openNews(), 700); }
-    else if (P.news !== '1.4.4') { P.news = '1.4.4'; N.Profile.save(); }
+    if (P.news !== '1.5' && (P.stats.runs > 0 || P.stats.plays > 0)) { P.news = '1.5'; N.Profile.save(true); setTimeout(() => U.openNews(), 700); }
+    else if (P.news !== '1.5') { P.news = '1.5'; N.Profile.save(); }
   };
   U.openNews = function () {
+    const T = (d, cls) => { const e = U.tileEl({ d }); if (cls) e.classList.add(cls); return e; };
     const body = h('div.mb', null, [
-      h('p.figintro', { html: U.rich('Trois <k>nouvelles figures</k> avec des carrés. Elles comptent quand ton coup termine l’un de ces carrés, même si les autres étaient déjà pleins.') }),
-      h('div.newsfigs', null, N.FIGS.filter((f) => f.al).map((f) => h('div.fig', null, [
-        h('div.fp', { html: N.figPicto(f.k, 54) }),
-        h('div.ft', null, [h('div.fn', null, h('b', { text: f.n })), h('p', { text: f.d })]),
-        h('div.fs', { html: '<span class="c">' + f.c + '</span><span class="x">×</span><span class="m">' + f.m + '</span>' }),
-      ]))),
-      h('p.tx-i', { text: 'Leurs Astres sont Uranus, Neptunus et Iuno. Ta progression et ta partie en cours sont conservées.' }),
+      h('p.figintro', { html: U.rich('<k>L’empilement</k> : un sac rempli d’un même chiffre devient une vraie stratégie.') }),
+      h('div.stackdemo', { 'aria-hidden': 'true' }, [h('div.sd', null, [T(6), T(6, 'sdtop')]), h('span', { text: '= 6 sur 6' })]),
+      h('p', { html: U.rich('Quand les <k>9 cases</k> d’un chiffre sont remplies, pose tes autres tuiles de ce chiffre <k>par-dessus</k>. Elles marquent leurs Chips et comptent pour le <k>Trio</k>, le <k>Quatuor</k> et le <k>Quintette</k>.') }),
+      h('p', { html: U.rich('<k>La Plénitude devient possible</k> : si tu bats un Gardien avec 20 cases vides ou moins, tu reçois 4 mains de plus pour finir la grille. À gagner : <g>+$10</g> et <k>+1 niveau à toutes tes figures</k>.') }),
+      h('p', { html: U.rich('Trois nouveaux talismans : <k>Faussaire</k> (empile sans attendre les 9 cases), <k>Tour de Babel</k> (son Mult grandit à chaque tuile empilée) et <k>Enlumineur</k> (révèle une case après chaque main).') }),
+      h('p.tx-i', { text: 'C’est facultatif. Ta progression et ta partie en cours sont conservées.' }),
       h('div.menu', { style: { width: '100%', flexDirection: 'row', marginTop: '8px' } }, [
-        h('button.btn.ghost', { text: 'Voir tout', style: { flex: 1 }, on: { click: () => { U.closeModal(true); U.openFigures(); } } }),
         h('button.btn.gold', { text: 'Compris', style: { flex: 1 }, on: { click: () => U.closeModal(true) } }),
       ]),
     ]);
@@ -6230,10 +6435,12 @@ void main(){
     sec('Jouer une main', 'Pose jusqu’à <k>5 tuiles</k>, puis touche <k>Jouer</k>. Les tuiles posées marquent leur valeur en Chips. Chaque <k>rangée, colonne ou carré 3×3</k> que tu complètes fait marquer ses neuf cases, et une même case peut marquer plusieurs fois. Pendant que tu poses, les cases <k>dorées</k> montrent ce que ton coup va compléter.');
     sec('Les figures', 'Ce que tu complètes en <k>un seul coup</k> donne ta <k>figure</k>, avec ses Chips et son Mult de base. Plus tu complètes de lignes et de carrés à la fois, plus elle rapporte. Les Astres les font monter de niveau.', U.figList({ px: 48 }));
     sec('Trio, Quatuor, Quintette', 'Poser plusieurs tuiles du <k>même chiffre</k> dans une seule main forme aussi une figure : <k>Trio</k> (3), <k>Quatuor</k> (4), <k>Quintette</k> (5). Comme au sudoku, elles vont chacune dans leur rangée, leur colonne et leur carré. La grille <k>s’adapte à ton sac</k> : plus tu as d’un chiffre, plus elle laisse de cases vides pour lui. Et si plus aucune de tes tuiles ne trouve sa place, une nouvelle grille arrive.');
+    sec('Empiler', 'Quand les <k>9 cases</k> d’un chiffre sont remplies, tu peux poser tes tuiles de ce chiffre <k>par-dessus</k> celles de la grille. Choisis la tuile : les cases possibles s’entourent d’or. Elle marque ses Chips et compte pour le Trio, le Quatuor et le Quintette, mais ne recomplète pas une ligne ou un carré déjà terminé. La tuile recouverte part dans ta défausse.');
     sec('Carrés alignés', 'Trois carrés pleins côte à côte ou l’un sous l’autre forment une <k>Grande ligne</k>, trois en biais une <k>Diagonale</k>, et les quatre coins de la grille les <k>Quatre coins</k>. Tu peux les remplir en plusieurs mains : la figure compte au moment où ton coup termine l’un de ces carrés.');
+    sec('Finir la grille', 'Quand tu bats un <k>Gardien</k> et qu’il reste <k>20 cases vides ou moins</k>, tu peux tenter la <k>Plénitude</k> : 4 mains de 5 tuiles pour tout remplir, sans marquer de points. Tes tuiles reviennent après chaque main et le jeu te prête les chiffres qui manquent à ton sac. Une erreur coûte une défausse, puis une main. Si tu réussis : <g>+$10</g> et <k>+1 niveau à toutes tes figures</k>. Si tu échoues, tu ne perds rien. Pour y arriver, pose le plus de tuiles possible à chaque main ; Palimpseste et Enlumineur aident beaucoup.');
     sec('Ta pioche', 'Chaque épreuve commence avec tout ton sac mélangé. Les tuiles que tu poses restent sur la grille. Si ta pioche se vide, les tuiles des <k>lignes, colonnes et carrés déjà terminés</k> reviennent dans ta pioche (la case garde son chiffre). Quand une grille est remplacée, après une Plénitude par exemple, <k>toutes</k> ses tuiles reviennent.');
     sec('Chips × Mult', 'Score d’une main = <c>Chips</c> × <m>Mult</m>. Les talismans ajoutent des Chips, du Mult (<m>+</m>) ou le multiplient (<x>×</x>) : c’est là que les scores explosent.');
-    sec('Défausser', 'Sélectionne jusqu’à 5 tuiles et touche <k>Défausser</k> pour en piocher d’autres. Une tuile <k>morte</k> (son chiffre ne manque plus nulle part) se défausse gratuitement.');
+    sec('Défausser', 'Sélectionne jusqu’à 5 tuiles et touche <k>Défausser</k> pour en piocher d’autres. Une tuile dont le chiffre n’a plus de case vide se défausse gratuitement.');
     sec('Tuiles spéciales', 'Les Arcanes transforment tes tuiles. Une tuile améliorée posée sur la grille se redéclenche à chaque ligne, colonne ou carré complété qui la contient. Touche une tuile dans <k>Mes tuiles</k> pour lire son effet, ou ouvre <k>Effets des tuiles</k> (menu Pause ou Comment jouer) pour la liste complète.', demo(T(4, 'grav'), T(6, 'ard'), T(2, 'cri'), T(8, 'fer'), T(5, 'or'), T(7, 'for'), T(1, 'cam'), T(3, 'mir'), T(6, 'amb'), T(2, 'bou'), T(9, null, 'rouge')));
     sec('Le Bazar céleste', 'Entre deux épreuves : <k>Talismans</k> (effets permanents, 5 emplacements), <k>Arcanes</k> (modifient les tuiles), <k>Astres</k> (montent une figure), <k>Éclipses</k> (puissantes et risquées), <k>Reliques</k> (bonus pour toute la partie) et <k>Paquets</k>.');
     sec('Argent', 'Chaque épreuve rapporte une récompense, <g>$1</g> par main restante et des intérêts : <g>$1</g> par tranche de <g>$5</g> possédée (5 au maximum).');
